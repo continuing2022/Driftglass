@@ -52,12 +52,12 @@ function isMood(value: unknown): value is AmbientMood {
   return value === 'aurora' || value === 'vitality' || value === 'wander' || value === 'deepnight';
 }
 
-function isCard(value: unknown): value is KnowledgeCard {
+function isCard(value: unknown): value is KnowledgeCard & { orientation?: 'horizontal' | 'vertical' } {
   if (!isRecord(value)) return false;
   const { category, orientation, depth, source, meta } = value;
   return isId(value.id) && isId(value.title) && isString(value.summary) && isString(value.content) &&
     ['frontend', 'agent', 'engineering', 'architecture', 'question', 'inspiration', 'life'].some((item) => item === category) &&
-    (orientation === 'horizontal' || orientation === 'vertical') &&
+    (orientation === undefined || orientation === 'horizontal' || orientation === 'vertical') &&
     (depth === -1 || depth === 0 || depth === 1) &&
     isFiniteNumber(value.x) && isFiniteNumber(value.y) &&
     isArrayOf(value.tags, isString) && isArrayOf(value.relatedIds, isId) && isString(value.updatedAt) &&
@@ -73,6 +73,10 @@ function isFootprint(value: unknown): value is CityFootprint {
   return isRecord(value) && isId(value.id) && isId(value.city) &&
     isFiniteNumber(value.lat) && Math.abs(value.lat) <= 90 &&
     isFiniteNumber(value.lng) && Math.abs(value.lng) <= 180 &&
+    (value.countryCode === undefined || (isString(value.countryCode) && /^[A-Z]{2,3}$/.test(value.countryCode))) &&
+    (value.photos === undefined || isArrayOf(value.photos, (photo): photo is string =>
+      isString(photo) && (/^data:image\/(jpeg|png|webp);base64,/.test(photo) ||
+        /^sample:(hz|sz|gz|cd|sh|bj|kyoto|tokyo|singapore)$/.test(photo)))) &&
     ['provinceOrCountry', 'visitedAt', 'weather', 'note', 'vibeTag', 'accent'].every(
       (key) => isString(value[key])
     );
@@ -88,17 +92,20 @@ function isWorkout(value: unknown): value is WorkoutRecord {
     (intensity === 1 || intensity === 2 || intensity === 3 || intensity === 4);
 }
 
-export function parseSpaceSnapshot(raw: string): PersistedSpaceState {
+export function parseSpaceSnapshot(raw: string, requireComplete = false): PersistedSpaceState {
   const value: unknown = JSON.parse(raw);
   if (!isRecord(value)) throw new Error('Invalid space snapshot');
+  const knownFields = Object.keys(DEFAULT_PERSISTED);
+  const hasExpectedFields = requireComplete
+    ? knownFields.every((key) => Object.hasOwn(value, key))
+    : knownFields.some((key) => Object.hasOwn(value, key));
+  if (!hasExpectedFields) throw new Error('Missing snapshot fields');
 
   const { customOrEditedCards, deletedCardIds, readCardIds, footprints, workouts, mood } = {
     ...DEFAULT_PERSISTED,
     ...value,
   };
-  if (!Object.keys(DEFAULT_PERSISTED).some((key) => Object.hasOwn(value, key)) ||
-      !isRecord(customOrEditedCards) ||
-      !isArrayOf(Object.values(customOrEditedCards), isCard) ||
+  if (!isRecord(customOrEditedCards) ||
       !isArrayOf(deletedCardIds, isId) ||
       !isArrayOf(readCardIds, isId) ||
       !isUniqueRecords(footprints, isFootprint) ||
@@ -110,7 +117,8 @@ export function parseSpaceSnapshot(raw: string): PersistedSpaceState {
   const cards: Record<string, KnowledgeCard> = {};
   for (const [id, card] of Object.entries(customOrEditedCards)) {
     if (!isCard(card) || id !== card.id) throw new Error('Invalid card ID');
-    Object.defineProperty(cards, id, { value: card, enumerable: true, configurable: true, writable: true });
+    const { orientation: _legacyOrientation, ...currentCard } = card;
+    Object.defineProperty(cards, id, { value: currentCard, enumerable: true, configurable: true, writable: true });
   }
   return { customOrEditedCards: cards, deletedCardIds, readCardIds, footprints, workouts, mood };
 }

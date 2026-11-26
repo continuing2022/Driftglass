@@ -1,46 +1,44 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { todayPreviewUrl, widgetPreviewUrl } from '../lib/siteArtwork';
 import {
   ExternalLink,
-  Sparkles,
   CheckCircle2,
   Circle,
   Flame,
   Plus,
   Play,
-  FlaskConical,
-  Cpu,
-  Layers,
 } from 'lucide-react';
 import { CRAFT_PROJECTS } from '../data/curatedData';
-import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 /* 1. CuproAgent SSE + Hybrid RAG Interactive Micro-Preview */
 const CuproRagDemo: React.FC = () => {
   const [model, setModel] = useState<'DeepSeek' | 'Qwen' | 'Kimi'>('DeepSeek');
   const [streamingText, setStreamingText] = useState(
-    '已命中本地知识库 3 篇文献（BM25 0.89 + Vector 0.94 → Rerank Top-1）：C17200 铍铜经 315°C 固溶时效析出 γ′ 相，抗拉强度可达 1380 MPa，兼顾高导电与抗应力松弛…'
+    '检索示例（BM25 0.89 + Vector 0.94）：C17200 铍铜经 315°C 固溶时效析出 γ′ 相，抗拉强度可达 1380 MPa，兼顾高导电与抗应力松弛…'
   );
   const [isStreaming, setIsStreaming] = useState(false);
+  const streamTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearInterval(streamTimer.current), []);
 
   const triggerStream = () => {
-    if (isStreaming) return;
+    if (streamTimer.current !== undefined) return;
     setIsStreaming(true);
     const full = `[${model} · SSE Stream] 正在融合向量召回与 BM25 词法索引… 命中《铜合金热处理图谱》第 42 节：控制冷加工率 37% 后进行 2h 保温时效，可消除晶界脆性并最大化弹性极限。`;
     setStreamingText('');
     let i = 0;
-    const timer = window.setInterval(() => {
+    streamTimer.current = window.setInterval(() => {
       i += 3;
       setStreamingText(full.slice(0, i));
       if (i >= full.length) {
-        window.clearInterval(timer);
+        window.clearInterval(streamTimer.current);
+        streamTimer.current = undefined;
         setIsStreaming(false);
       }
     }, 28);
   };
 
   return (
-    <div className="rounded-2xl border border-white/12 bg-black/40 p-3.5 text-xs">
+    <div className="rounded-lg border border-white/12 bg-black/25 p-3.5 text-xs">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           {(['DeepSeek', 'Qwen', 'Kimi'] as const).map((m) => (
@@ -61,6 +59,7 @@ const CuproRagDemo: React.FC = () => {
         <button
           type="button"
           onClick={triggerStream}
+          disabled={isStreaming}
           className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-cyan-200 hover:bg-white/18 transition cursor-pointer"
         >
           <Play className="h-2.5 w-2.5" />
@@ -85,20 +84,25 @@ const CuproRagDemo: React.FC = () => {
 };
 
 /* 2. Dailo Real Screenshots + Interactive WidgetKit Micro-Preview */
+const dailoShots = [
+  { url: widgetPreviewUrl, label: '小组件', alt: 'Dailo 桌面小组件截图' },
+  { url: todayPreviewUrl, label: '今日页', alt: 'Dailo 今日页面截图' },
+].flatMap(({ url, ...shot }) => url ? [{ ...shot, url }] : []);
+
 const DailoWidgetDemo: React.FC = () => {
   const [tasks, setTasks] = useState([
     { id: 't1', name: '晨间温水 500ml', time: '08:30', done: true },
     { id: 't2', name: '推拉力量训练', time: '18:30', done: true },
     { id: 't3', name: '睡前阅读 30m (04:00 日界)', time: '23:15', done: false },
   ]);
-  const [activeShot, setActiveShot] = useState<'widget' | 'today'>('widget');
+  const [activeShot, setActiveShot] = useState<(typeof dailoShots)[number] | undefined>(dailoShots[0]);
 
   const doneCount = tasks.filter((t) => t.done).length;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-white/12 bg-black/40 p-3.5">
+    <div className={`grid grid-cols-1 gap-3 rounded-lg border border-white/12 bg-black/25 p-3.5 ${activeShot ? 'sm:grid-cols-2' : ''}`}>
       {/* Interactive iOS Widget Simulation */}
-      <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-emerald-950/70 via-slate-900/90 to-black/80 border border-emerald-300/20 p-3">
+      <div className="flex flex-col justify-between rounded-lg bg-[#30382e] border border-white/12 p-3">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-emerald-300/80 font-mono">
@@ -141,50 +145,47 @@ const DailoWidgetDemo: React.FC = () => {
           ))}
         </div>
 
-        <div className="text-[10px] text-white/40">点击圆环直接体验本机点圆打卡</div>
+        <div className="text-[10px] text-white/40">点选任务切换完成状态</div>
       </div>
 
-      {/* Real Simulator Screenshots from /public/shots/dailo */}
-      <div className="relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80 p-2">
+      {activeShot && <div className="relative flex flex-col items-center justify-between overflow-hidden rounded-lg border border-white/10 bg-[#22241f] p-2">
         <div className="mb-1.5 flex w-full items-center justify-between px-1">
-          <span className="text-[10px] font-mono text-white/50">Xcode 真机快照</span>
+          <span className="text-[10px] font-mono text-white/50">Dailo 实机截图</span>
           <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveShot('widget')}
-              className={`rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
-                activeShot === 'widget' ? 'bg-white/18 text-white' : 'text-white/45'
-              }`}
-            >
-              小组件
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveShot('today')}
-              className={`rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
-                activeShot === 'today' ? 'bg-white/18 text-white' : 'text-white/45'
-              }`}
-            >
-              今日页
-            </button>
+            {dailoShots.map((shot) => (
+              <button
+                key={shot.label}
+                type="button"
+                onClick={() => setActiveShot(shot)}
+                className={`rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                  activeShot === shot ? 'bg-white/18 text-white' : 'text-white/45'
+                }`}
+              >
+                {shot.label}
+              </button>
+            ))}
           </div>
         </div>
         <img
-          src={activeShot === 'widget' ? '/shots/dailo/widget-medium.png' : '/shots/dailo/today.png'}
-          alt="Dailo iOS Screenshot"
+          src={activeShot.url}
+          width={441}
+          height={960}
+          decoding="async"
+          alt={activeShot.alt}
           className="h-32 w-auto rounded-xl object-contain shadow-md"
           loading="lazy"
         />
-      </div>
+      </div>}
     </div>
   );
 };
 
 /* 3. Stomplike Procedural Pixel Physics Mini-Canvas */
-const StomplikeCanvasDemo: React.FC = () => {
+function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [stompScore, setStompScore] = useState(12);
   const boostRef = useRef(false);
+  const requestFrame = useRef(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -218,7 +219,15 @@ const StomplikeCanvasDemo: React.FC = () => {
       }
     };
 
-    const render = () => {
+    let visible = false;
+    let renderedAt = 0;
+    const render = (time: number) => {
+      raf = 0;
+      if (!reducedMotion && renderedAt && time - renderedAt < 15) {
+        schedule();
+        return;
+      }
+      renderedAt = time;
       ctx.fillStyle = '#090d1a';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -288,43 +297,62 @@ const StomplikeCanvasDemo: React.FC = () => {
         if (pt.life <= 0) particles.splice(i, 1);
       }
 
-      raf = requestAnimationFrame(render);
+      if (!reducedMotion) schedule();
     };
 
-    raf = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+    const schedule = () => {
+      if (visible && !document.hidden && !raf) raf = requestAnimationFrame(render);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) schedule();
+      else {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    });
+    requestFrame.current = schedule;
+    observer.observe(canvas);
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
+      cancelAnimationFrame(raf);
+      requestFrame.current = () => {};
+    };
+  }, [reducedMotion]);
 
   return (
-    <div
+    <button type="button"
       onClick={() => {
         boostRef.current = true;
         setStompScore((s) => s + 1);
+        requestFrame.current();
       }}
-      className="group relative overflow-hidden rounded-2xl border border-white/12 bg-black/50 p-3 cursor-pointer"
+      className="group relative w-full overflow-hidden rounded-2xl border border-white/12 bg-black/50 p-3 text-left cursor-pointer"
       title="点击画布触发高弹星辉踩踏"
     >
-      <div className="mb-2 flex items-center justify-between text-[11px]">
-        <span className="font-mono text-violet-200">Canvas 2D · 零外部贴图实时生成</span>
+      <span className="mb-2 flex items-center justify-between text-[11px]">
+        <span className="font-mono text-violet-200">像素游戏预览</span>
         <span className="rounded-full bg-amber-300/15 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-          ★ 连踩 ×{stompScore}（点击起跳）
+          连踩 ×{stompScore} · 点击起跳
         </span>
-      </div>
+      </span>
       <canvas
         ref={canvasRef}
         width={296}
         height={114}
         className="w-full rounded-xl border border-white/8 bg-[#090d1a]"
       />
-    </div>
+    </button>
   );
-};
+}
 
 /* 4. Feishu-Lite-Blocks Interactive Slash / + Menu Demo */
 const FeishuSlashDemo: React.FC = () => {
   const [blocks, setBlocks] = useState<string[]>([
-    '在 Live Preview 按 Enter 保持飞书级呼吸段距',
-    '☑ 已兼容原生纯文本 Markdown 存储',
+    '在 Obsidian 中按 Enter 新建段落',
+    '☑  文件以 Markdown 保存',
   ]);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -334,7 +362,7 @@ const FeishuSlashDemo: React.FC = () => {
   };
 
   return (
-    <div className="relative rounded-2xl border border-white/12 bg-black/40 p-3.5 text-xs">
+    <div className="relative rounded-lg border border-white/12 bg-black/25 p-3.5 text-xs">
       <div className="mb-2 flex items-center justify-between text-[10px] font-mono text-white/45">
         <span>Obsidian Live Preview · CodeMirror 6</span>
         <span>点击「+」体验快捷块插入</span>
@@ -362,7 +390,7 @@ const FeishuSlashDemo: React.FC = () => {
             onClick={() => setMenuOpen(true)}
             className="text-white/40 text-[11px] cursor-text"
           >
-            输入 `/` 或点左侧加号唤起飞书块工具栏…
+            选择要插入的内容…
           </span>
         </div>
       </div>
@@ -390,201 +418,74 @@ const FeishuSlashDemo: React.FC = () => {
   );
 };
 
-export const CraftView: React.FC = () => {
-  const flagships = CRAFT_PROJECTS.filter((p) => p.tier === 'flagship');
-  const wips = CRAFT_PROJECTS.filter((p) => p.tier === 'wip');
+export const CraftView: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
+  const flagships = CRAFT_PROJECTS.filter((project) => project.tier === 'flagship');
+  const experiments = CRAFT_PROJECTS.filter((project) => project.tier === 'wip');
 
   return (
-    <div className="mx-auto min-h-screen max-w-6xl px-4 pt-28 pb-24 sm:px-8">
-      {/* Section Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
-      >
+    <section id="work" aria-labelledby="work-title" className="page-width content-page craft-page">
+      <header className="content-heading">
         <div>
-          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1 text-xs text-cyan-200">
-            <Cpu className="h-3.5 w-3.5" />
-            <span>Craft & Prototypes · 造物集</span>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            把想法编译成可触摸的器物
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/62">
-            横跨全栈 AI Agent、原生 iOS 小组件、纯代码像素肉鸽与编辑器内核插件。既有打磨闭环的交付物，也坦诚保留正在生长的实验半成品。
-          </p>
+          <h2 id="work-title">作品<span>.</span></h2>
+          <p>自己做的应用、插件和游戏。有些项目可以直接在这里试用。</p>
         </div>
-
-        <a
-          href="https://github.com/continuing2022"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 self-start rounded-full border border-white/15 bg-white/[0.07] px-4 py-2 text-xs font-medium text-white/85 hover:bg-white/15 hover:text-white transition"
-        >
-          <span>GitHub @continuing2022</span>
-          <ExternalLink className="h-3.5 w-3.5" />
+        <a className="text-link" href="https://github.com/continuing2022" target="_blank" rel="noreferrer">
+          GitHub <ExternalLink size={14} aria-hidden="true" />
         </a>
-      </motion.div>
+      </header>
 
-      {/* Flagship 2x2 Bento Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {flagships.map((proj, idx) => (
-          <motion.div
-            key={proj.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: idx * 0.06 }}
-          >
-            <LiquidGlassSurface
-              recommended={idx === 0}
-              glassBlur={26}
-              className="flex h-full flex-col justify-between rounded-[28px] p-6"
-            >
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 rounded-[28px] bg-gradient-to-br ${proj.accentGradient} opacity-45`}
-              />
+      <div className="project-grid">
+        {flagships.map((project) => (
+          <article key={project.id} id={`project-${project.id}`} tabIndex={-1} className="project">
+            <div className="project-meta">{project.domain}</div>
+            <h3>{project.title}</h3>
+            <p className="project-subtitle">{project.subtitle}</p>
+            <p className="project-description">{project.description}</p>
 
-              <div className="relative z-10 space-y-4">
-                {/* Top Meta */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-white">
-                    <Sparkles className="h-3 w-3 text-cyan-200" />
-                    {proj.statusBadge}
-                  </span>
-                  <span className="font-mono text-xs text-white/50">{proj.domain}</span>
-                </div>
+            <div className="project-preview">
+              {project.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
+              {project.interactiveDemo === 'dailo-widget' && <DailoWidgetDemo />}
+              {project.interactiveDemo === 'stomplike-canvas' && <StomplikeCanvasDemo reducedMotion={reduceMotion} />}
+              {project.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
+            </div>
 
-                {/* Title & Desc */}
-                <div>
-                  <h2 className="text-xl font-bold tracking-tight text-white">{proj.title}</h2>
-                  <p className="mt-0.5 text-xs font-medium text-cyan-100/80">{proj.subtitle}</p>
-                  <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-white/72">
-                    {proj.description}
-                  </p>
-                </div>
-
-                {/* Interactive Micro-Preview */}
-                {proj.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
-                {proj.interactiveDemo === 'dailo-widget' && <DailoWidgetDemo />}
-                {proj.interactiveDemo === 'stomplike-canvas' && <StomplikeCanvasDemo />}
-                {proj.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
-
-                {/* Key Highlights */}
-                <ul className="space-y-1.5 pt-1 text-xs text-white/75">
-                  {proj.highlights.map((hl, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300/80" />
-                      <span>{hl}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Footer Stack & Links */}
-              <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-                <div className="flex flex-wrap gap-1.5">
-                  {proj.techStack.map((tech) => (
-                    <span
-                      key={tech}
-                      className="rounded-lg bg-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-white/75 border border-white/8"
-                    >
-                      {tech}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {proj.repoUrls.map((repo) => (
-                    <a
-                      key={repo.url}
-                      href={repo.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-white/12 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/22 transition"
-                    >
-                      <span>{repo.label}</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </LiquidGlassSurface>
-          </motion.div>
+            <ul className="project-highlights">
+              {project.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
+            </ul>
+            <ProjectLinks project={project} />
+          </article>
         ))}
       </div>
 
-      {/* WIP / Incubation Lab Row */}
-      <div className="mt-12">
-        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-white/85">
-          <FlaskConical className="h-4 w-4 text-amber-300" />
-          <span>孵化实验与工程工具链（WIP · Living Experiments）</span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {wips.map((proj, idx) => (
-            <motion.div
-              key={proj.id}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.22 + idx * 0.06 }}
-            >
-              <LiquidGlassSurface
-                glassBlur={22}
-                className="flex h-full flex-col justify-between rounded-[24px] p-5"
-              >
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-0 rounded-[24px] bg-gradient-to-br ${proj.accentGradient} opacity-35`}
-                />
-                <div className="relative z-10 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-full border border-amber-300/30 bg-amber-300/12 px-2.5 py-0.5 text-[10px] font-medium text-amber-200">
-                      {proj.statusBadge}
-                    </span>
-                    <Layers className="h-3.5 w-3.5 text-white/40" />
-                  </div>
-
-                  <div>
-                    <h3 className="text-base font-bold text-white">{proj.title}</h3>
-                    <p className="mt-0.5 text-xs text-white/60">{proj.subtitle}</p>
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-white/70">{proj.description}</p>
-                </div>
-
-                <div className="relative z-10 mt-5 space-y-3 border-t border-white/10 pt-3.5">
-                  <div className="flex flex-wrap gap-1">
-                    {proj.techStack.map((t) => (
-                      <span
-                        key={t}
-                        className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-white/65"
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center justify-end">
-                    {proj.repoUrls.map((r) => (
-                      <a
-                        key={r.url}
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-cyan-200 hover:text-white transition"
-                      >
-                        <span>查看源码仓库</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </LiquidGlassSurface>
-            </motion.div>
+      <section className="project-experiments" aria-labelledby="experiments-title">
+        <h3 id="experiments-title">进行中的项目</h3>
+        <div className="project-grid">
+          {experiments.map((project) => (
+            <article key={project.id} id={`project-${project.id}`} tabIndex={-1} className="project">
+              <div className="project-meta">{project.domain}</div>
+              <h4>{project.title}</h4>
+              <p className="project-subtitle">{project.subtitle}</p>
+              <p className="project-description">{project.description}</p>
+              <ProjectLinks project={project} />
+            </article>
           ))}
         </div>
-      </div>
-    </div>
+      </section>
+    </section>
   );
 };
+
+function ProjectLinks({ project }: { project: (typeof CRAFT_PROJECTS)[number] }) {
+  return (
+    <footer className="project-footer">
+      <span>{project.techStack.join(' · ')}</span>
+      <div>
+        {project.repoUrls.map((repo) => (
+          <a className="text-link" key={repo.url} href={repo.url} target="_blank" rel="noreferrer">
+            {repo.label} <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        ))}
+      </div>
+    </footer>
+  );
+}

@@ -1,37 +1,29 @@
-# Continuing · Spatial Knowledge & Life OS
+# Continuing · 笔记与作品
 
-基于 **React 19 + TypeScript + Vite + Framer Motion + Tailwind CSS** 构建的 **visionOS 空间液态玻璃（Liquid Glass）** 个人网站。
+Continuing 的个人站点，使用 React、TypeScript、Vite 和 Tailwind CSS。作品区的应用预览在浏览器中运行。
 
-## 核心空间视图
+- **首页** 展示精选作品、近期笔记和足迹。
+- **笔记** 支持分类筛选，按标题、摘要或标签搜索，打开关联笔记，以及新增、编辑和置顶。
+- **作品** 展示 CuproAgent & CuproExpress、Dailo、Stomplike、Feishu-Lite-Blocks，以及进行中的实验。
+- **生活** 记录城市足迹和训练。训练三环统计最近 7 天，热力图展示过去 84 天的每日最高训练强度。新增记录会在笔记区生成关联卡片。
 
-1. **`Drift`（2.5D 景深漫游知识空间）**
-   - **横竖交错异形玻璃片**：横向液态玻璃信息卡 + 竖排书签条（`writing-mode: vertical-rl`）自由分布、交叉重叠。
-   - **Z 轴景深与重叠衰减**：根据远中近三层景深与实时包围盒遮挡面积计算透明度与清晰度衰减，持续缓慢微重力漂流使底层卡片自然浮现。
-   - **真实光学折射与追光边缘**：基于自定义 SVG `feDisplacementMap` 置换滤镜、色散混合滤镜与 60fps 零重绘光标追光（`--mx / --my`）。
-   - **动态共鸣推荐（5～8 张）**：结合未读权重、更新时间与实时悬停/阅读亲和度（含 Obsidian `[[双链]]` 传导）动态演化推荐集，悬停时点亮双链光丝。
-   - **完整在线增删改与备份**：支持直接新建卡片、编辑 Markdown、删除卡片，以及一键导入/导出空间快照 JSON。
-
-2. **`Craft`（分级 Bento 造物陈列台）**
-   - **4 大旗舰主推舱（内置可交互微缩预览）**：
-     - `CuproAgent & CuproExpress`：可切换模型并触发模拟混合 RAG + SSE 流式输出。
-     - `Dailo`：内置点圆打卡桌面小组件交互预览 + Xcode 真机小组件高清快照。
-     - `Stomplike · 跃迁王国`：纯代码实时渲染的 Canvas 2D 像素跳跃与粒子踩踏微画布。
-     - `Feishu-Lite-Blocks`：可点击 `+` 唤起飞书块快捷插入菜单的编辑器小样。
-   - **3 项孵化实验（WIP）**：`食光日记 (chart-the-map)`、`Ledger_AI`、`Engineering Agent Skills`。
-
-3. **`Pulse`（足迹与身体律动舱）**
-   - **足迹坐标星图**：点亮去过的城市经纬坐标与旅途随笔，支持快速新增城市足迹并同步生成竖排足迹签漂入 `Drift` 主空间。
-   - **Apple Fitness 风格能量三环与 12 周热力矩阵**：记录力量举铁、户外跑步与综合运动，新增打卡实时同步至主空间。
-
-## 本地运行与同步
+## 本地运行
 
 ```bash
-# 从本地 Obsidian 仓库同步脱敏后的笔记与 [[双链关系]]
-npm run sync:obsidian
-
-# 启动本地开发服务器
+npm ci
 npm run dev
-
-# 类型检查与生产构建（可直接静态部署至 Vercel / GitHub Pages）
 npm run build
+npm run preview
 ```
+
+静态站点的产物位于 `dist/`。部署到 GitHub Pages 的仓库子路径时，在构建命令中指定路径，例如 `npm run build -- --base=/PersonWeb/`。
+
+新增和编辑内容和阅读状态保存在当前浏览器。可从站点设置导出或恢复 JSON 快照。
+
+## 发布 Obsidian 笔记
+
+```bash
+npm run sync:obsidian -- --vault "/路径/供公开发布的笔记"
+```
+
+也可以通过 `OBSIDIAN_VAULT_DIR` 指定发布目录。同步生成卡片索引和按需加载的正文，供生产构建使用。生成正文随静态站点公开，请在发布前检查 `src/data/generatedCards.ts` 和 `src/data/generatedCardContent.json`。现有内容可以直接构建，未指定发布目录时同步命令会保留现有文件。

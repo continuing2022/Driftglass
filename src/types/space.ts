@@ -7,8 +7,6 @@ export type CardCategory =
   | 'inspiration'
   | 'life';
 
-export type CardOrientation = 'horizontal' | 'vertical';
-
 export type DepthLayer = -1 | 0 | 1; // -1: Far (misty), 0: Mid, 1: Near (crisp)
 
 export interface KnowledgeCard {
@@ -17,7 +15,6 @@ export interface KnowledgeCard {
   summary: string;
   content: string;
   category: CardCategory;
-  orientation: CardOrientation;
   depth: DepthLayer;
   x: number;
   y: number;
@@ -36,14 +33,14 @@ export interface KnowledgeCard {
 
 export type SpaceCard = Omit<KnowledgeCard, 'content'> & { content?: string };
 
-export type ActiveSpaceView = 'drift' | 'craft' | 'pulse';
-
 export type AmbientMood = 'aurora' | 'vitality' | 'wander' | 'deepnight';
 
 export interface CityFootprint {
   id: string;
   city: string;
   provinceOrCountry: string;
+  countryCode?: string;
+  photos?: string[];
   lat: number;
   lng: number;
   visitedAt: string;

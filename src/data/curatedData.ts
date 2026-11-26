@@ -77,7 +77,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **双轨记忆**：将「不可压缩的精确事实槽（Artifact / KV Ledger）」与「可滚动压缩的对话叙事流」彻底解耦。
 - **按需检索引用的 Episodic Memory**：历史步骤只留指针，真正需要回溯细节时再定点展开。`,
     category: 'question',
-    orientation: 'vertical',
     depth: 1,
     x: -145,
     y: -65,
@@ -100,7 +99,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 
 > **值得深思**：我们项目里还有多少“当年为了兼容旧时代而写，如今却成为新系统毒药”的幽灵垫片？`,
     category: 'question',
-    orientation: 'vertical',
     depth: 1,
     x: 118,
     y: 105,
@@ -122,7 +120,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **投机式流式预热**：先用轻量检索顶起 SSE 连接与检索状态微反馈，降低体感等待。
 - **查询路由分级（Query Router）**：闲聊与跟进追问直接跳过重型 Rerank，仅在实体密集查询时拉满双路重排。`,
     category: 'question',
-    orientation: 'vertical',
     depth: 0,
     x: -360,
     y: -140,
@@ -146,7 +143,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - iOS 免费个人签名每 7 天重签与 App Group 权限限制；
 - 系统对本地通知最多 60 条的预算上限，逼着调度器必须在每次回前台与后台刷新时动态滚动补齐未来 7 天的提醒窗口。`,
     category: 'question',
-    orientation: 'vertical',
     depth: 0,
     x: 350,
     y: -160,
@@ -168,7 +164,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 2. **极低速微重力漂移**：速度控制在每秒几像素的呼吸级别，悬停即刻定格清透。
 3. **横竖节奏交错**：横向卡片承载摘要，竖排细签像夹在书页里的书签条，形成疏密呼吸感。`,
     category: 'question',
-    orientation: 'vertical',
     depth: 1,
     x: -45,
     y: 230,
@@ -190,7 +185,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **FastAPI + LlamaIndex 层**：专注文档切片、DashScope Embedding 向量库、BM25 稀疏检索与 Rerank 重排。
 - **前端 Vue 3 层**：处理 \`ReadableStream\` TCP 半包拼接（按 \`\\n\\n\` 切帧保留残余缓冲区）、DOMPurify 安全渲染与随时中断生成（\`AbortController\`）。`,
     category: 'architecture',
-    orientation: 'horizontal',
     depth: 1,
     x: -290,
     y: 120,
@@ -213,7 +207,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 2. **Web Audio 合成音效**：跳跃、踩踏连击、砖块碎裂与星币拾取均由振荡器包络实时合成。
 3. **自动化关卡可解性验证（\`check:levels\`）**：用固定种子批量生成 30 张带精英词条的地图，跑固定步长碰撞寻路模拟，确保每张随机地图从起点到旗杆在物理上 100% 可跳跃抵达。`,
     category: 'architecture',
-    orientation: 'horizontal',
     depth: 0,
     x: 280,
     y: 235,
@@ -234,7 +227,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - 利用 **CodeMirror 6** 的 \`ViewPlugin\` 与行级装饰器，在 Live Preview 光标行左侧挂载轻盈的 \`+\` 触发器并监听空行 \`/\` 指令。
 - 将段落间距（Enter）与紧凑换行（Shift+Enter）在视觉排版层拉开层次，既保留飞书文档的呼吸感，又 100% 兼容原生 Obsidian 语法。`,
     category: 'architecture',
-    orientation: 'horizontal',
     depth: 0,
     x: -480,
     y: 45,
@@ -254,7 +246,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 
 很多时候加班、改完最后一个 Bug 或者夜跑回来洗完澡已经是 00:25。如果零点一过就把「连续坚持 28 天」无情断签，那种挫败感会让人直接放弃记录。只要在入睡前完成，它就依然属于你的「今天」。`,
     category: 'inspiration',
-    orientation: 'horizontal',
     depth: 1,
     x: 420,
     y: 35,
@@ -274,7 +265,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 
 但回看每一个半成品，当时为了打通 **微信小程序异步防陈旧回写** 或 **Expo + NestJS 鉴权链路** 所画的草图与单测，后来都在新项目里长出了意想不到的枝桠。造物本身就是最好的学习笔记。`,
     category: 'inspiration',
-    orientation: 'vertical',
     depth: -1,
     x: -540,
     y: -210,
@@ -294,7 +284,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 2. **法线方向高光（Specular Rim）**：迎着光源或指针方向的 1px 锐利内发光，背光侧自然消隐。
 3. **层间阴影分离**：上层玻璃投射在下层玻璃上的柔和漫反射暗部。`,
     category: 'inspiration',
-    orientation: 'horizontal',
     depth: 0,
     x: 65,
     y: -195,
@@ -313,7 +302,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **距离 / 配速**：\`6.4 km · 5'08"/km\`
 - **体感记录**：深秋夜晚 16°C 的空气对心肺太友好了。耳机里没放音乐，只听脚步落在梧桐落叶上的沙沙声，脑子里卡了一下午的组件重渲染边界问题跑到断桥边突然通了。`,
     category: 'life',
-    orientation: 'vertical',
     depth: 1,
     x: 245,
     y: -290,
@@ -333,7 +321,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **项目**：傍晚海岸线有氧骑行 \`24.5 km\`
 - **随记**：海风带着微咸的湿度，右边是高密度运转的科技园写字楼灯火，左边是低空掠过水面的白鹭。很喜欢这种硬核城市效率与自然旷野并存的反差感。`,
     category: 'life',
-    orientation: 'vertical',
     depth: 0,
     x: -215,
     y: 310,
@@ -356,7 +343,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
   3. 上斜哑铃卧推 + 坐姿划船超级组：\`4 sets\`
 - **状态复盘**：写代码久坐后肩胛骨容易前引，把背部水平拉与面拉放在每次推类动作后面，体态和专注力都会清爽很多。`,
     category: 'life',
-    orientation: 'horizontal',
     depth: 0,
     x: 495,
     y: -85,
@@ -376,7 +362,6 @@ export const CURATED_EXTRA_CARDS: KnowledgeCard[] = [
 - **爬升 / 步数**：累计爬升 \`680 m · 23,400 步\`
 - **随记**：石阶覆着青苔，溪水声一直跟在脚边（后来做 **Stomplike** 第一世界「青苔菌谷」的配色灵感其实就藏在这天的雾气里）。`,
     category: 'life',
-    orientation: 'vertical',
     depth: -1,
     x: -610,
     y: 195,
@@ -514,7 +499,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
 ];
 
-export const INITIAL_FOOTPRINTS: CityFootprint[] = [
+const DOMESTIC_FOOTPRINTS: CityFootprint[] = [
   {
     id: 'fp-hz',
     city: '杭州',
@@ -589,8 +574,51 @@ export const INITIAL_FOOTPRINTS: CityFootprint[] = [
   },
 ];
 
+export const INITIAL_FOOTPRINTS: CityFootprint[] = [
+  ...DOMESTIC_FOOTPRINTS.map((entry) => ({ ...entry, countryCode: 'CN' })),
+  {
+    id: 'fp-kyoto',
+    city: '京都',
+    provinceOrCountry: '京都府',
+    countryCode: 'JP',
+    lat: 35.01,
+    lng: 135.77,
+    visitedAt: '2025-11-19',
+    weather: '12°C · 小雨',
+    note: '雨断断续续地下。傍晚绕到祇园后街，沿水渠走了一段。木门里的灯一盏盏亮起来，我把伞压低，站在桥上等水面安静下来。',
+    vibeTag: '雨中的祇园',
+    accent: '#f5bc78',
+  },
+  {
+    id: 'fp-tokyo',
+    city: '东京',
+    provinceOrCountry: '东京都',
+    countryCode: 'JP',
+    lat: 35.68,
+    lng: 139.76,
+    visitedAt: '2025-11-22',
+    weather: '15°C · 入夜转晴',
+    note: '从涩谷站出来时刚巧遇上一阵雨。路口的屏幕倒映在人行道上，等了两个绿灯才拍到这张照片，后来又跟着人流拐进了一家深夜咖啡馆。',
+    vibeTag: '蓝调时刻',
+    accent: '#a4bde4',
+  },
+  {
+    id: 'fp-singapore',
+    city: '新加坡',
+    provinceOrCountry: '',
+    countryCode: 'SG',
+    lat: 1.29,
+    lng: 103.85,
+    visitedAt: '2024-07-08',
+    weather: '28°C · 雷阵雨后',
+    note: '午后那场雨下得很急，空气里全是树叶的味道。晚一点沿滨海湾散步，隔着树影看见对岸亮起灯，想起白天没能走完的那一段海滨步道。',
+    vibeTag: '雨后的滨海湾',
+    accent: '#b7cf91',
+  },
+];
+
 // Preset city coordinates so the user can add any new city in 1 click without looking up lat/lng!
-export const PRESET_CITY_COORDS: Record<string, { province: string; lat: number; lng: number }> = {
+export const PRESET_CITY_COORDS: Record<string, { province: string; lat: number; lng: number; countryCode?: string }> = {
   厦门: { province: '福建', lat: 24.48, lng: 118.09 },
   重庆: { province: '重庆', lat: 29.56, lng: 106.55 },
   南京: { province: '江苏', lat: 32.06, lng: 118.8 },
@@ -602,10 +630,17 @@ export const PRESET_CITY_COORDS: Record<string, { province: string; lat: number;
   昆明: { province: '云南', lat: 24.88, lng: 102.83 },
   青岛: { province: '山东', lat: 36.07, lng: 120.38 },
   三亚: { province: '海南', lat: 18.25, lng: 109.51 },
-  香港: { province: '中国香港', lat: 22.32, lng: 114.17 },
-  东京: { province: '日本', lat: 35.68, lng: 139.76 },
-  首尔: { province: '韩国', lat: 37.57, lng: 126.98 },
-  新加坡: { province: '新加坡', lat: 1.35, lng: 103.82 },
+  香港: { province: '中国香港', lat: 22.32, lng: 114.17, countryCode: 'CN' },
+  杭州: { province: '浙江', lat: 30.26, lng: 120.15 },
+  北京: { province: '北京', lat: 39.9, lng: 116.4 },
+  上海: { province: '上海', lat: 31.23, lng: 121.47 },
+  成都: { province: '四川', lat: 30.66, lng: 104.06 },
+  广州: { province: '广东', lat: 23.13, lng: 113.26 },
+  深圳: { province: '广东', lat: 22.54, lng: 114.05 },
+  京都: { province: '京都府', lat: 35.01, lng: 135.77, countryCode: 'JP' },
+  东京: { province: '东京都', lat: 35.68, lng: 139.76, countryCode: 'JP' },
+  首尔: { province: '首尔特别市', lat: 37.57, lng: 126.98, countryCode: 'KR' },
+  新加坡: { province: '', lat: 1.29, lng: 103.85, countryCode: 'SG' },
 };
 
 export const INITIAL_WORKOUTS: WorkoutRecord[] = [

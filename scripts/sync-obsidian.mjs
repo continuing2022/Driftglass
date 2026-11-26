@@ -1,11 +1,15 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const OBSIDIAN_DIR = '/Users/mac/commonSource/obsidian/🎯面试题';
+const vaultArg = process.argv[2] === '--vault' ? process.argv[3] : undefined;
+const vault = vaultArg || process.env.OBSIDIAN_VAULT_DIR;
+const OBSIDIAN_DIR = vault ? path.resolve(vault) : null;
 const OUTPUT_FILE = path.join(PROJECT_ROOT, 'src/data/generatedCards.ts');
+const OUTPUT_BODIES = path.join(PROJECT_ROOT, 'src/data/generatedCardContent.json');
 
 // Skip interview-company specific files & raw drawings to protect privacy
 const SKIP_DIR_NAMES = new Set(['面试', '图片', '.obsidian']);
@@ -33,7 +37,9 @@ function sanitizeText(text) {
   return text
     .replace(/广州嘉为科技/g, '某头部研发运维企业')
     .replace(/嘉为科技/g, '企业级运维平台')
-    .replace(/微购/g, '移动端混合容器');
+    .replace(/微购/g, '移动端混合容器')
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[邮箱已移除]')
+    .replace(/(?:\/Users\/|\/home\/)[^\s/`]+\//g, '~/');
 }
 
 function walkMarkdownFiles(dir, fileList = []) {
@@ -52,30 +58,33 @@ function walkMarkdownFiles(dir, fileList = []) {
   return fileList;
 }
 
-function extractWikiLinks(raw) {
+function stripNoteMetadata(raw) {
+  return raw
+    .replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '')
+    .replace(/%%\s*knowledge-graph:auto:start\s*%%[\s\S]*?%%\s*knowledge-graph:auto:end\s*%%/g, '')
+    .replace(/%%[\s\S]*?%%|<!--[\s\S]*?-->/g, '')
+    .replace(/!\[\[[^\]]+\]\]/g, '')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+}
+
+function extractWikiLinks(markdown) {
+  const wikiLink = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g;
   const links = new Set();
-  const regex = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g;
-  let match;
-  while ((match = regex.exec(raw)) !== null) {
-    const targetPath = match[1].trim();
-    const base = path.basename(targetPath, '.md').trim();
-    if (base && base !== '知识图谱总览' && !base.endsWith('地图')) {
-      links.add(base);
-    }
+  const prose = markdown
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '')
+    .replace(/`[^`\n]+`/g, '');
+  for (const match of prose.matchAll(wikiLink)) {
+    const target = match[1].trim().replace(/\.md$/i, '');
+    const name = path.basename(target);
+    if (name && name !== '知识图谱总览' && !name.endsWith('地图')) links.add(target);
   }
   return [...links];
 }
 
-function cleanMarkdownBody(raw) {
-  let cleaned = raw
-    // Remove auto-generated knowledge-graph block at footer
-    .replace(/%%\s*knowledge-graph:auto:start\s*%%[\s\S]*?%%\s*knowledge-graph:auto:end\s*%%/g, '')
-    // Remove embedded local obsidian images ![[...]]
-    .replace(/!\[\[[^\]]+\]\]/g, '')
-    // Replace [[target|label]] with **label**
+function cleanMarkdownBody(markdown) {
+  const cleaned = markdown
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '**$2**')
-    // Replace [[target]] with **target**
-    .replace(/\[\[([^\]]+)\]\]/g, (_, p1) => `**${path.basename(p1)}**`)
+    .replace(/\[\[([^\]]+)\]\]/g, (_, target) => `**${path.basename(target)}**`)
     .trim();
   return sanitizeText(cleaned);
 }
@@ -90,11 +99,14 @@ function extractSummary(cleanedMd) {
         !l.startsWith('#') &&
         !l.startsWith('```') &&
         !l.startsWith('---') &&
-        !l.startsWith('|')
+        !l.startsWith('|') &&
+        !l.startsWith('![')
     );
   const joined = lines
     .slice(0, 3)
     .join(' ')
+    // Convert markdown links [label](url) -> label
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[*_`>-]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -107,14 +119,29 @@ function seededRand(seed) {
   return x - Math.floor(x);
 }
 
-function main() {
-  if (!fs.existsSync(OBSIDIAN_DIR)) {
-    if (fs.existsSync(OUTPUT_FILE)) {
-      console.log('[sync:obsidian] Vault not found locally, keeping existing generatedCards.ts');
-      return;
+function readLegacyIds() {
+  if (!fs.existsSync(OUTPUT_FILE)) return new Map();
+  const source = fs.readFileSync(OUTPUT_FILE, 'utf-8');
+  const start = source.indexOf(' = [');
+  if (start < 0) throw new Error('无法读取现有卡片 ID，已保留原输出。');
+  const list = JSON.parse(source.slice(start + 3).trim().replace(/;$/, ''));
+  const byTitle = new Map();
+  for (const card of list) {
+    if (/^obs-\d+$/.test(card.id)) {
+      byTitle.set(card.title, byTitle.has(card.title) ? null : card.id);
     }
-    console.warn('[sync:obsidian] Vault not found and no generatedCards.ts present.');
+  }
+  return byTitle;
+}
+
+function main() {
+  if (!OBSIDIAN_DIR) {
+    console.log('[sync:obsidian] 未指定发布目录，保留现有笔记。可用 --vault <目录> 或 OBSIDIAN_VAULT_DIR。');
+    if (!fs.existsSync(OUTPUT_FILE) || !fs.existsSync(OUTPUT_BODIES)) process.exitCode = 1;
     return;
+  }
+  if (!fs.existsSync(OBSIDIAN_DIR) || !fs.statSync(OBSIDIAN_DIR).isDirectory()) {
+    throw new Error('指定的 Obsidian 发布目录不可用，已保留原输出。');
   }
 
   const allFiles = walkMarkdownFiles(OBSIDIAN_DIR);
@@ -122,7 +149,7 @@ function main() {
 
   for (const filePath of allFiles) {
     const raw = fs.readFileSync(filePath, 'utf-8');
-    if (raw.trim().length < 45) continue; // skip empty/stub files
+    if (raw.includes('excalidraw-plugin:') || raw.includes('Switch to EXCALIDRAW')) continue;
     const stat = fs.statSync(filePath);
     const relFromRoot = path.relative(OBSIDIAN_DIR, filePath);
     const relDir = path.dirname(relFromRoot);
@@ -133,8 +160,9 @@ function main() {
         .replace(/^\d+\s*[.、-]\s*/, '')
         .trim()
     );
-    const wikiTargets = extractWikiLinks(raw);
-    const content = cleanMarkdownBody(raw);
+    const markdown = stripNoteMetadata(raw);
+    const wikiTargets = extractWikiLinks(markdown);
+    const content = cleanMarkdownBody(markdown);
     const summary = extractSummary(content);
     if (!summary || summary.length < 10) continue;
 
@@ -143,6 +171,7 @@ function main() {
 
     parsedNotes.push({
       rawBaseName,
+      relativePath: relFromRoot.split(path.sep).join('/'),
       title,
       summary,
       content,
@@ -158,25 +187,33 @@ function main() {
   parsedNotes.sort((a, b) => {
     const scoreA = Math.min(a.length, 2500) * 0.6 + (a.wikiTargets.length * 180) + (a.category === 'agent' ? 450 : 0);
     const scoreB = Math.min(b.length, 2500) * 0.6 + (b.wikiTargets.length * 180) + (b.category === 'agent' ? 450 : 0);
-    return scoreB - scoreA;
+    return scoreB - scoreA || (a.relativePath < b.relativePath ? -1 : 1);
   });
 
   const selected = parsedNotes.slice(0, 38);
-  const nameToId = new Map();
-  selected.forEach((n, idx) => {
-    const id = `obs-${idx + 1}`;
-    nameToId.set(n.rawBaseName, id);
-    nameToId.set(n.title, id);
-  });
+  if (!selected.length) throw new Error('没有可发布的笔记，已保留原输出。');
+  const legacyIds = readLegacyIds();
+  const titleCount = new Map();
+  for (const note of parsedNotes) titleCount.set(note.title, (titleCount.get(note.title) ?? 0) + 1);
+
+  const idByPath = new Map();
+  const idByName = new Map();
+  for (const note of selected) {
+    const legacyId = titleCount.get(note.title) === 1 ? legacyIds.get(note.title) : undefined;
+    const hash = createHash('sha256').update(note.relativePath).digest('hex').slice(0, 20);
+    const id = legacyId || `obs-${hash}`;
+    idByPath.set(note.relativePath.replace(/\.md$/i, ''), id);
+    for (const name of new Set([note.rawBaseName, note.title])) {
+      idByName.set(name, idByName.has(name) ? null : id);
+    }
+  }
 
   const obsidianCards = selected.map((n, idx) => {
-    const id = `obs-${idx + 1}`;
+    const id = idByPath.get(n.relativePath.replace(/\.md$/i, ''));
     const r1 = seededRand(idx + 11);
     const r2 = seededRand(idx + 97);
     const r3 = seededRand(idx + 211);
 
-    // ~26% of shorter-title Obsidian cards become sleek vertical glass strips (honoring user's wireframe!)
-    const orientation = n.title.length <= 15 && r1 < 0.30 ? 'vertical' : 'horizontal';
     const depth = r2 < 0.28 ? -1 : r2 < 0.72 ? 0 : 1;
 
     // Distribute organically across a 2400 x 1550 spatial field centered at (0, 0)
@@ -186,9 +223,9 @@ function main() {
     const x = Math.round(Math.cos(angle) * radiusX);
     const y = Math.round(Math.sin(angle) * radiusY);
 
-    const relatedIds = n.wikiTargets
-      .map((target) => nameToId.get(target))
-      .filter((tid) => Boolean(tid) && tid !== id);
+    const relatedIds = [...new Set(n.wikiTargets
+      .map((target) => idByPath.get(target) ?? idByName.get(path.basename(target)))
+      .filter((targetId) => targetId && targetId !== id))];
 
     return {
       id,
@@ -196,7 +233,6 @@ function main() {
       summary: n.summary,
       content: n.content,
       category: n.category,
-      orientation,
       depth,
       x,
       y,
@@ -220,14 +256,25 @@ function main() {
   }
 
   fs.mkdirSync(path.dirname(OUTPUT_FILE), { recursive: true });
-  const fileContent = `// AUTO-GENERATED by scripts/sync-obsidian.mjs from Obsidian vault (privacy-sanitized)
-import type { KnowledgeCard } from '../types/space';
+  const metadata = obsidianCards.map(({ content, ...card }) => card);
+  const bodies = Object.fromEntries(obsidianCards.map(({ id, content }) => [id, content]));
+  const fileContent = `// AUTO-GENERATED by scripts/sync-obsidian.mjs
+import type { SpaceCard } from '../types/space';
 
-export const OBSIDIAN_SEED_CARDS: KnowledgeCard[] = ${JSON.stringify(obsidianCards, null, 2)};
+export const OBSIDIAN_SEED_CARDS: SpaceCard[] = ${JSON.stringify(metadata, null, 2)};
 `;
-
-  fs.writeFileSync(OUTPUT_FILE, fileContent, 'utf-8');
-  console.log(`[sync:obsidian] Synced ${obsidianCards.length} sanitized notes with bidirectional [[WikiLinks]] -> src/data/generatedCards.ts`);
+  const files = [
+    [OUTPUT_FILE, fileContent],
+    [OUTPUT_BODIES, JSON.stringify(bodies, null, 2) + '\n'],
+  ];
+  const pending = files.map(([filename, data]) => [`${filename}.${process.pid}.tmp`, filename, data]);
+  try {
+    for (const [temp, , data] of pending) fs.writeFileSync(temp, data, { flag: 'wx' });
+    for (const [temp, filename] of pending) fs.renameSync(temp, filename);
+  } finally {
+    for (const [temp] of pending) fs.rmSync(temp, { force: true });
+  }
+  console.log(`[sync:obsidian] 已生成 ${obsidianCards.length} 篇笔记及双链。发布前请检查生成内容。`);
 }
 
 main();
