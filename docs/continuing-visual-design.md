@@ -40,7 +40,7 @@
 
 选集沿用 Dailo、Stomplike、Feishu-Lite-Blocks 三张封面。卡片由展图、项目名、一句用途和右上箭头构成，点击定位到作品章节中的对应项目。封面复用实际 Dailo 截图、站内像素游戏构图和插件插入符号。
 
-首页可使用本地复古电脑抠图 `src/assets/poster/terminal-cutout.png` 和 Dailo 实机截图 `src/assets/dailo/today.jpg`。缺少素材时显示图标。
+首页可使用本地复古电脑抠图 `src/assets/poster/terminal-cutout.webp` 和 Dailo 实机截图 `src/assets/dailo/today.jpg`。缺少素材时显示图标。
 
 ## 作品
 
