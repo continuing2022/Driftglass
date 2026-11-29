@@ -7,6 +7,7 @@ import {
   Trash2,
   Timer,
   Check,
+  X,
 } from 'lucide-react';
 import type { WorkoutRecord } from '../types/space';
 import { localDateKey } from '../lib/localDate';
@@ -20,7 +21,6 @@ interface WorkoutLogProps {
 export function WorkoutLog({ workouts, onAddWorkout, onDeleteWorkout }: WorkoutLogProps) {
   const [showAddWk, setShowAddWk] = useState(false);
 
-  // Workout Form State
   const [wkType, setWkType] = useState<'strength' | 'run' | 'sport'>('strength');
   const [wkDate, setWkDate] = useState(() => localDateKey());
   const [wkTitle, setWkTitle] = useState('');
@@ -97,302 +97,335 @@ export function WorkoutLog({ workouts, onAddWorkout, onDeleteWorkout }: WorkoutL
 
   return (
     <MotionConfig reducedMotion="user">
-      <details className="travel-workouts">
-        <summary><Dumbbell size={18} aria-hidden="true" /> 运动记录</summary>
-        <div className="mb-4">
-          <button type="button" className="site-button" aria-expanded={showAddWk} onClick={() => setShowAddWk((value) => !value)}>
-            <Plus size={15} aria-hidden="true" /> 记录训练
-          </button>
-        </div>
-        <AnimatePresence>
-        {showAddWk && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mb-6 overflow-hidden"
-          >
-            <div className="life-panel rounded-sm p-5">
-              <form onSubmit={handleCreateWorkout} className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <div>
-                  <label htmlFor="pulse-wkType" className="mb-1 block text-xs text-stone-600">运动类型</label>
-                  <select
-                    id="pulse-wkType" value={wkType}
-                    onChange={(e) => setWkType(e.target.value as 'strength' | 'run' | 'sport')}
-                    className="w-full rounded-sm border border-black/15 bg-[#fffbf1] px-3 py-2 text-xs text-stone-950"
-                  >
-                    <option value="strength">🏋️ 力量举铁 / 健身房</option>
-                    <option value="run">🏃 户外跑步 / 有氧</option>
-                    <option value="sport">🚴 骑行 / 球类 / 徒步</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="pulse-wkTitle" className="mb-1 block text-xs text-stone-600">训练名称</label>
-                  <input
-                    type="text"
-                    id="pulse-wkTitle" value={wkTitle}
-                    onChange={(e) => setWkTitle(e.target.value)}
-                    placeholder="如：练背+二头容量日 / 10km 夜跑"
-                    className="w-full rounded-sm border border-black/15 bg-black/[0.06] px-3 py-2 text-xs text-stone-950 placeholder-stone-500"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pulse-wkMetric" className="mb-1 block text-xs text-stone-600">核心指标（重量 / 配速）</label>
-                  <input
-                    type="text"
-                    id="pulse-wkMetric" value={wkMetric}
-                    onChange={(e) => setWkMetric(e.target.value)}
-                    placeholder="如：卧推 85kg×5 或 5.2km 4'55&quot;"
-                    className="w-full rounded-sm border border-black/15 bg-black/[0.06] px-3 py-2 text-xs text-stone-950 placeholder-stone-500"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="pulse-wkDuration" className="mb-1 block text-xs text-stone-600">时长(min)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={360}
-                      required
-                      id="pulse-wkDuration" value={wkDuration}
-                      onChange={(e) => setWkDuration(Number(e.target.value))}
-                      className="w-full rounded-sm border border-black/15 bg-black/[0.06] px-3 py-2 text-xs text-stone-950"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="pulse-wkCalories" className="mb-1 block text-xs text-stone-600">千卡(kcal)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={2500}
-                      required
-                      id="pulse-wkCalories" value={wkCalories}
-                      onChange={(e) => setWkCalories(Number(e.target.value))}
-                      className="w-full rounded-sm border border-black/15 bg-black/[0.06] px-3 py-2 text-xs text-stone-950"
-                    />
-                  </div>
-                </div>
-                <label className="block text-xs text-stone-600">
-                  训练日期
-                  <input type="date" required max={today} value={wkDate} onChange={(event) => setWkDate(event.target.value)}
-                    className="mt-1 w-full rounded-sm border border-black/15 bg-black/[0.06] px-3 py-2" />
-                </label>
-                <div className="sm:col-span-3">
-                  <input
-                    type="text"
-                    value={wkFeeling}
-                    aria-label="训练感受"
-                    onChange={(e) => setWkFeeling(e.target.value)}
-                    placeholder="记录体感、心率区间或突破的新 PR…"
-                    className="w-full rounded-sm border border-black/15 bg-black/[0.06] px-3.5 py-2 text-xs text-stone-950 placeholder-stone-500"
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddWk(false)}
-                    className="rounded-full bg-black/8 px-3.5 py-2 text-xs text-stone-600 cursor-pointer"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1 rounded-full bg-[#f47da6] px-4 py-2 text-xs font-semibold text-slate-950 cursor-pointer"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    <span>打卡同步空间</span>
-                  </button>
-                </div>
-              </form>
+      <section id="pulse" className="pulse-section" aria-labelledby="pulse-title">
+        <div className="page-width content-page">
+          <header className="content-heading">
+            <div>
+              <div className="section-eyebrow">04 / TRAINING PULSE &amp; LOGBOOK</div>
+              <h2 id="pulse-title">运动脉冲<span>.</span></h2>
+              <p>力量训练容量、有氧配速与近 12 周打卡矩阵。新增打卡会自动同步生成笔记条目。</p>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <button
+              type="button"
+              className="poster-button poster-button-primary"
+              aria-expanded={showAddWk}
+              onClick={() => setShowAddWk((value) => !value)}
+            >
+              {showAddWk ? <X size={17} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
+              <span>{showAddWk ? '收起表单' : '记录训练'}</span>
+            </button>
+          </header>
 
-      {/* Bottom Row: Apple Fitness Vitality Rings + Heatmap + Training Feed */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Vitality Rings & 12-Week Matrix */}
-        <div className="life-panel lg:col-span-5 flex flex-col justify-between rounded-sm p-6">
-          <div className="relative z-10">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Flame className="h-4 w-4 text-rose-700" />
-                <span className="text-sm font-semibold text-stone-950">运动统计</span>
+          <AnimatePresence>
+            {showAddWk && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="pulse-form-drawer"
+              >
+                <form onSubmit={handleCreateWorkout} className="pulse-form-card">
+                  <div className="pulse-form-head">
+                    <span>CHECK-IN // 新增训练打卡</span>
+                    <span>保存后自动同步至笔记目录</span>
+                  </div>
+
+                  <div className="pulse-form-grid">
+                    <div className="zine-field">
+                      <label htmlFor="pulse-wkType">TYPE // 运动类型</label>
+                      <select
+                        id="pulse-wkType"
+                        value={wkType}
+                        onChange={(e) => setWkType(e.target.value as 'strength' | 'run' | 'sport')}
+                      >
+                        <option value="strength">力量举铁 / 健身房</option>
+                        <option value="run">户外跑步 / 有氧</option>
+                        <option value="sport">骑行 / 球类 / 徒步</option>
+                      </select>
+                    </div>
+
+                    <div className="zine-field">
+                      <label htmlFor="pulse-wkTitle">WORKOUT // 训练名称</label>
+                      <input
+                        type="text"
+                        id="pulse-wkTitle"
+                        value={wkTitle}
+                        onChange={(e) => setWkTitle(e.target.value)}
+                        placeholder="如：练背+二头容量日 / 10km 夜跑"
+                      />
+                    </div>
+
+                    <div className="zine-field">
+                      <label htmlFor="pulse-wkMetric">METRIC // 核心指标（重量 / 配速）</label>
+                      <input
+                        type="text"
+                        id="pulse-wkMetric"
+                        value={wkMetric}
+                        onChange={(e) => setWkMetric(e.target.value)}
+                        placeholder="如：卧推 85kg×5 或 5.2km 4'55&quot;"
+                      />
+                    </div>
+
+                    <div className="pulse-form-split">
+                      <div className="zine-field">
+                        <label htmlFor="pulse-wkDuration">MIN // 时长</label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={360}
+                          required
+                          id="pulse-wkDuration"
+                          value={wkDuration}
+                          onChange={(e) => setWkDuration(Number(e.target.value))}
+                        />
+                      </div>
+                      <div className="zine-field">
+                        <label htmlFor="pulse-wkCalories">KCAL // 千卡</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={2500}
+                          required
+                          id="pulse-wkCalories"
+                          value={wkCalories}
+                          onChange={(e) => setWkCalories(Number(e.target.value))}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="zine-field">
+                      <label htmlFor="pulse-wkDate">DATE // 训练日期</label>
+                      <input
+                        id="pulse-wkDate"
+                        type="date"
+                        required
+                        max={today}
+                        value={wkDate}
+                        onChange={(event) => setWkDate(event.target.value)}
+                      />
+                    </div>
+
+                    <div className="zine-field pulse-form-span2">
+                      <label htmlFor="pulse-wkFeeling">FEELING // 训练体感与突破记录</label>
+                      <input
+                        id="pulse-wkFeeling"
+                        type="text"
+                        value={wkFeeling}
+                        onChange={(e) => setWkFeeling(e.target.value)}
+                        placeholder="记录体感、心率区间或突破的新 PR…"
+                      />
+                    </div>
+
+                    <div className="pulse-form-submit">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddWk(false)}
+                        className="poster-button"
+                      >
+                        取消
+                      </button>
+                      <button type="submit" className="poster-button poster-button-primary">
+                        <Check size={15} aria-hidden="true" />
+                        <span>打卡同步</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="pulse-spread">
+            {/* Left Panel: Poster Concentric Dial & 12-Week Stamp Matrix */}
+            <div className="pulse-card pulse-scorecard">
+              <div className="pulse-card-head">
+                <span>
+                  <Flame size={15} aria-hidden="true" /> WEEKLY TELEMETRY // 运动统计
+                </span>
+                <em>LAST 7 DAYS</em>
               </div>
-              <span className="font-mono text-xs text-stone-600">最近 7 天</span>
+
+              <div className="pulse-scorecard-body">
+                <div className="pulse-dial-row">
+                  <div className="pulse-dial-wrap">
+                    <svg viewBox="0 0 140 140" className="pulse-dial-svg" aria-hidden="true">
+                      <circle cx="70" cy="70" r="56" fill="none" stroke="#e4dac8" strokeWidth="11" />
+                      <motion.circle
+                        cx="70"
+                        cy="70"
+                        r="56"
+                        fill="none"
+                        stroke="#e75287"
+                        strokeWidth="11"
+                        strokeLinecap="butt"
+                        strokeDasharray={2 * Math.PI * 56}
+                        initial={{ strokeDashoffset: 2 * Math.PI * 56 }}
+                        animate={{ strokeDashoffset: 2 * Math.PI * 56 * (1 - stats.calPct) }}
+                        transition={{ duration: 0.9, ease: 'easeOut' }}
+                      />
+                      <circle cx="70" cy="70" r="41" fill="none" stroke="#e4dac8" strokeWidth="11" />
+                      <motion.circle
+                        cx="70"
+                        cy="70"
+                        r="41"
+                        fill="none"
+                        stroke="#3450db"
+                        strokeWidth="11"
+                        strokeLinecap="butt"
+                        strokeDasharray={2 * Math.PI * 41}
+                        initial={{ strokeDashoffset: 2 * Math.PI * 41 }}
+                        animate={{ strokeDashoffset: 2 * Math.PI * 41 * (1 - stats.minPct) }}
+                        transition={{ duration: 1.0, ease: 'easeOut' }}
+                      />
+                      <circle cx="70" cy="70" r="26" fill="none" stroke="#e4dac8" strokeWidth="11" />
+                      <motion.circle
+                        cx="70"
+                        cy="70"
+                        r="26"
+                        fill="none"
+                        stroke="#1a1919"
+                        strokeWidth="11"
+                        strokeLinecap="butt"
+                        strokeDasharray={2 * Math.PI * 26}
+                        initial={{ strokeDashoffset: 2 * Math.PI * 26 }}
+                        animate={{ strokeDashoffset: 2 * Math.PI * 26 * (1 - stats.sessionPct) }}
+                        transition={{ duration: 1.1, ease: 'easeOut' }}
+                      />
+                    </svg>
+                  </div>
+
+                  <div className="pulse-metrics">
+                    <div className="pulse-metric-item">
+                      <span className="pulse-metric-label">
+                        <i data-swatch="pink" /> 运动消耗
+                      </span>
+                      <strong>
+                        {stats.totalCal.toLocaleString()} <small>kcal</small>
+                      </strong>
+                    </div>
+                    <div className="pulse-metric-item">
+                      <span className="pulse-metric-label">
+                        <i data-swatch="blue" /> 训练时长
+                      </span>
+                      <strong>
+                        {stats.totalMin} <small>min</small>
+                      </strong>
+                    </div>
+                    <div className="pulse-metric-item">
+                      <span className="pulse-metric-label">
+                        <i data-swatch="ink" /> 力量 / 有氧
+                      </span>
+                      <strong className="pulse-metric-sub">
+                        {stats.strengthCount} 次举铁 · {stats.cardioCount} 次有氧
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pulse-heatmap-box">
+                  <div className="pulse-heatmap-head">
+                    <span>近 12 周打卡矩阵 (84D)</span>
+                    <span className="pulse-heatmap-legend" aria-label="强度图例 0 到 4">
+                      <i>休</i>
+                      <b data-lv="0" />
+                      <b data-lv="1" />
+                      <b data-lv="2" />
+                      <b data-lv="3" />
+                      <b data-lv="4" />
+                      <i>高</i>
+                    </span>
+                  </div>
+
+                  <div className="pulse-heatmap-grid">
+                    {heatmapCells.map(({ date, count, intensity }) => (
+                      <div
+                        key={date}
+                        role="img"
+                        data-lv={intensity ?? 0}
+                        aria-label={
+                          count
+                            ? `${date}，${count} 次训练，最高强度 ${intensity}`
+                            : `${date}，无训练`
+                        }
+                        title={
+                          count
+                            ? `${date} · ${count} 次训练 · 强度 ${intensity}`
+                            : `${date} · 无训练`
+                        }
+                        className="pulse-heat-cell"
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Concentric Rings + Metrics */}
-            <div className="mt-5 flex items-center gap-6">
-              <div className="relative h-36 w-36 shrink-0">
-                <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
-                  {/* Outer Ring: Calories */}
-                  <circle cx="70" cy="70" r="56" fill="none" stroke="rgba(251,113,133,0.16)" strokeWidth="10" />
-                  <motion.circle
-                    cx="70"
-                    cy="70"
-                    r="56"
-                    fill="none"
-                    stroke="#fb7185"
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 56}
-                    initial={{ strokeDashoffset: 2 * Math.PI * 56 }}
-                    animate={{ strokeDashoffset: 2 * Math.PI * 56 * (1 - stats.calPct) }}
-                    transition={{ duration: 1, ease: 'easeOut' }}
-                  />
-                  {/* Middle Ring: Exercise Minutes */}
-                  <circle cx="70" cy="70" r="42" fill="none" stroke="rgba(52,211,153,0.16)" strokeWidth="10" />
-                  <motion.circle
-                    cx="70"
-                    cy="70"
-                    r="42"
-                    fill="none"
-                    stroke="#34d399"
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 42}
-                    initial={{ strokeDashoffset: 2 * Math.PI * 42 }}
-                    animate={{ strokeDashoffset: 2 * Math.PI * 42 * (1 - stats.minPct) }}
-                    transition={{ duration: 1.1, ease: 'easeOut' }}
-                  />
-                  {/* Inner Ring: Sessions */}
-                  <circle cx="70" cy="70" r="28" fill="none" stroke="rgba(56,189,248,0.16)" strokeWidth="10" />
-                  <motion.circle
-                    cx="70"
-                    cy="70"
-                    r="28"
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 28}
-                    initial={{ strokeDashoffset: 2 * Math.PI * 28 }}
-                    animate={{ strokeDashoffset: 2 * Math.PI * 28 * (1 - stats.sessionPct) }}
-                    transition={{ duration: 1.2, ease: 'easeOut' }}
-                  />
-                </svg>
+            {/* Right Panel: Punch-Card Logbook */}
+            <div className="pulse-card pulse-logbook">
+              <div className="pulse-card-head">
+                <span>
+                  <Dumbbell size={15} aria-hidden="true" /> PUNCH CARDS // 训练记录
+                </span>
+                <em>{workouts.length} RECORDS</em>
               </div>
 
-              <div className="space-y-2.5 text-xs">
-                <div>
-                  <div className="text-rose-800 font-medium">运动消耗</div>
-                  <div className="font-mono text-lg font-bold text-stone-950">
-                    {stats.totalCal} <span className="text-xs font-normal text-stone-600">kcal</span>
+              <div className="pulse-log-list">
+                {workouts.length === 0 && (
+                  <div className="pulse-empty">
+                    <p>还没有训练打卡记录。</p>
+                    <button
+                      type="button"
+                      className="poster-button"
+                      onClick={() => setShowAddWk(true)}
+                    >
+                      新建第一条训练
+                    </button>
                   </div>
-                </div>
-                <div>
-                  <div className="text-emerald-800 font-medium">训练时长</div>
-                  <div className="font-mono text-lg font-bold text-stone-950">
-                    {stats.totalMin} <span className="text-xs font-normal text-stone-600">min</span>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-indigo-700 font-medium">力量 / 有氧分布</div>
-                  <div className="font-mono text-sm font-semibold text-stone-950">
-                    {stats.strengthCount} 次举铁 · {stats.cardioCount} 次有氧
-                  </div>
-                </div>
-              </div>
-            </div>
+                )}
 
-            {/* 12-Week Consistency Heatmap */}
-            <div className="mt-6 border-t border-black/10 pt-4">
-              <div className="mb-2 flex items-center justify-between text-[11px] text-stone-600">
-                <span>近 12 周训练热力图</span>
-                <span className="font-mono">浅到深 · 强度 1–4</span>
-              </div>
-              <div className="grid grid-cols-12 gap-1.5">
-                {heatmapCells.map(({ date, count, intensity }) => (
-                  <div
-                    key={date}
-                    role="img"
-                    aria-label={count ? `${date}，${count} 次训练，最高强度 ${intensity}` : `${date}，无训练`}
-                    title={count ? `${date} · ${count} 次训练 · 强度 ${intensity}` : `${date} · 无训练`}
-                    className={`h-3 rounded-[4px] transition ${
-                      intensity === 4
-                        ? 'bg-emerald-400/85 shadow-[0_0_8px_rgba(52,211,153,0.45)]'
-                        : intensity === 3
-                        ? 'bg-cyan-400/55'
-                        : intensity === 2
-                        ? 'bg-cyan-400/40'
-                        : intensity === 1
-                        ? 'bg-cyan-400/25'
-                        : 'bg-black/[0.06]'
-                    }`}
-                  />
+                {workouts.map((wk) => (
+                  <article key={wk.id} className="pulse-ticket">
+                    <div className="pulse-ticket-main">
+                      <div className="pulse-ticket-top">
+                        <span className="pulse-type-stamp" data-type={wk.type}>
+                          {wk.type === 'strength'
+                            ? '力量举铁'
+                            : wk.type === 'run'
+                            ? '跑步有氧'
+                            : '户外运动'}
+                        </span>
+                        <h3>{wk.title}</h3>
+                        <time dateTime={wk.date}>{wk.date.replaceAll('-', '.')}</time>
+                      </div>
+                      {wk.feeling && <p className="pulse-ticket-note">{wk.feeling}</p>}
+                    </div>
+
+                    <div className="pulse-ticket-side">
+                      <span className="pulse-metric-stamp">{wk.primaryMetric}</span>
+                      <div className="pulse-ticket-meta">
+                        <span>
+                          <Timer size={12} aria-hidden="true" /> {wk.durationMin}m
+                        </span>
+                        <span>·</span>
+                        <span>{wk.calories} kcal</span>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteWorkout(wk.id)}
+                          className="pulse-del-btn"
+                          title="删除记录"
+                          aria-label={`删除训练 ${wk.title}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
                 ))}
               </div>
             </div>
           </div>
         </div>
-
-        {/* Workout Telemetry Log */}
-        <div className="life-panel lg:col-span-7 rounded-sm p-6">
-          <div className="relative z-10">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Dumbbell className="h-4 w-4 text-amber-800" />
-                <span className="text-sm font-semibold text-stone-950">训练记录</span>
-              </div>
-              <span className="text-xs text-stone-600">共 {workouts.length} 条记录</span>
-            </div>
-
-            <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
-              {workouts.length === 0 && <p className="text-sm text-stone-600">还没有训练记录。</p>}
-              {workouts.map((wk) => (
-                <div
-                  key={wk.id}
-                  className="group flex flex-col justify-between gap-2 rounded-sm border border-black/10 bg-black/[0.04] p-4 hover:bg-black/[0.07] transition sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          wk.type === 'strength'
-                            ? 'bg-amber-400/20 text-amber-900'
-                            : wk.type === 'run'
-                            ? 'bg-emerald-400/20 text-emerald-900'
-                            : 'bg-sky-400/20 text-indigo-800'
-                        }`}
-                      >
-                        {wk.type === 'strength' ? '力量举铁' : wk.type === 'run' ? '跑步有氧' : '户外运动'}
-                      </span>
-                      <h3 className="text-sm font-semibold text-stone-950">{wk.title}</h3>
-                      <span className="font-mono text-[11px] text-stone-600">{wk.date}</span>
-                    </div>
-                    {wk.feeling && <p className="text-xs text-stone-600">{wk.feeling}</p>}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end shrink-0">
-                    <span className="rounded-sm bg-black/10 px-2.5 py-1 font-mono text-xs font-medium text-indigo-900">
-                      {wk.primaryMetric}
-                    </span>
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-stone-600">
-                      <span className="flex items-center gap-0.5">
-                        <Timer className="h-3 w-3" />
-                        {wk.durationMin}m
-                      </span>
-                      <span>·</span>
-                      <span>{wk.calories} kcal</span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteWorkout(wk.id)}
-                          className="ml-1 text-stone-600 hover:text-rose-800 transition cursor-pointer"
-                          title="删除记录"
-                          aria-label={`删除训练 ${wk.title}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-      </details>
+      </section>
     </MotionConfig>
   );
 }

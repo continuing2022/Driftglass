@@ -73,6 +73,13 @@ export interface CraftProject {
   highlights: string[];
   techStack: string[];
   repoUrls: { label: string; url: string }[];
-  interactiveDemo?: 'cupro-rag' | 'dailo-widget' | 'stomplike-canvas' | 'feishu-slash';
+  liveUrl?: string;
+  liveLabel?: string;
+  interactiveDemo?:
+    | 'cupro-rag'
+    | 'dailo-widget'
+    | 'shiguang-journal'
+    | 'stomplike-canvas'
+    | 'feishu-slash';
   accentGradient: string;
 }

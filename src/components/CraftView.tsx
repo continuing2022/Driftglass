@@ -1,20 +1,146 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { todayPreviewUrl, widgetPreviewUrl } from '../lib/siteArtwork';
 import {
-  ExternalLink,
-  CheckCircle2,
-  Circle,
+  todayPreviewUrl,
+  widgetPreviewUrl,
+  dailoDemoVideoUrl,
+  dailoPosterUrl,
+  shiguangDemoVideoUrl,
+  shiguangPosterUrl,
+} from '../lib/siteArtwork';
+import {
+  ArrowUpRight,
+  Check,
   Flame,
+  Maximize2,
+  Monitor,
+  Pause,
   Plus,
   Play,
+  Smartphone,
+  Sparkles,
+  Utensils,
+  X,
 } from 'lucide-react';
 import { CRAFT_PROJECTS } from '../data/curatedData';
+import type { CraftProject } from '../types/space';
 
-/* 1. CuproAgent SSE + Hybrid RAG Interactive Micro-Preview */
+type PreviewModalState =
+  | {
+      kind: 'video';
+      title: string;
+      subtitle: string;
+      videoUrl: string;
+      posterUrl?: string;
+    }
+  | {
+      kind: 'iframe';
+      project: CraftProject;
+      url: string;
+    };
+
+/* Shared Seamless Looping Phone Animation Frame (GIF-like zero-chrome video) */
+const LoopingPhoneFrame: React.FC<{
+  videoUrl: string;
+  posterUrl?: string;
+  alt: string;
+  reducedMotion: boolean;
+  onExpand?: () => void;
+}> = ({ videoUrl, posterUrl, alt, reducedMotion, onExpand }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [manualPaused, setManualPaused] = useState(false);
+  const [inView, setInView] = useState(false);
+
+  const shouldPlay = inView && !manualPaused && !reducedMotion;
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (shouldPlay) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [shouldPlay, videoUrl]);
+
+  return (
+    <div className="stage-phone-frame stage-phone-loop">
+      <div className="stage-phone-screen-wrap">
+        <video
+          ref={videoRef}
+          src={videoUrl}
+          poster={posterUrl}
+          width={540}
+          height={1116}
+          loop
+          muted
+          playsInline
+          disablePictureInPicture
+          preload="metadata"
+          aria-label={alt}
+          onClick={onExpand}
+          className="stage-phone-video"
+        />
+        <span className="stage-loop-badge" data-paused={!shouldPlay || undefined}>
+          <i aria-hidden="true" />
+          <span>{shouldPlay ? 'LOOP' : 'PAUSED'}</span>
+        </span>
+
+        <div className="stage-phone-overlay-actions">
+          {reducedMotion && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const el = videoRef.current;
+                if (!el) return;
+                if (el.paused) {
+                  setManualPaused(false);
+                  el.play().catch(() => {});
+                } else {
+                  setManualPaused(true);
+                  el.pause();
+                }
+              }}
+              className="stage-phone-mini-btn"
+              aria-label={manualPaused ? '播放循环演示' : '暂停循环演示'}
+              title={manualPaused ? '播放演示' : '暂停演示'}
+            >
+              {manualPaused ? <Play size={11} /> : <Pause size={11} />}
+            </button>
+          )}
+          {onExpand && (
+            <button
+              type="button"
+              onClick={onExpand}
+              className="stage-phone-mini-btn"
+              aria-label={`放大查看 ${alt}`}
+              title="放大查看高清循环动画"
+            >
+              <Maximize2 size={11} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 1. CuproAgent SSE + Hybrid RAG — Retro Print Terminal Stage */
 const CuproRagDemo: React.FC = () => {
   const [model, setModel] = useState<'DeepSeek' | 'Qwen' | 'Kimi'>('DeepSeek');
   const [streamingText, setStreamingText] = useState(
-    '检索示例（BM25 0.89 + Vector 0.94）：C17200 铍铜经 315°C 固溶时效析出 γ′ 相，抗拉强度可达 1380 MPa，兼顾高导电与抗应力松弛…'
+    '检索命中 [BM25 0.89 + Vector 0.94]：C17200 铍铜经 315°C 固溶时效析出 γ′ 相，抗拉强度达 1380 MPa，兼顾高导电与抗应力松弛。'
   );
   const [isStreaming, setIsStreaming] = useState(false);
   const streamTimer = useRef<number | undefined>(undefined);
@@ -23,7 +149,7 @@ const CuproRagDemo: React.FC = () => {
   const triggerStream = () => {
     if (streamTimer.current !== undefined) return;
     setIsStreaming(true);
-    const full = `[${model} · SSE Stream] 正在融合向量召回与 BM25 词法索引… 命中《铜合金热处理图谱》第 42 节：控制冷加工率 37% 后进行 2h 保温时效，可消除晶界脆性并最大化弹性极限。`;
+    const full = `[${model} · SSE STREAM] 融合向量召回与 BM25 词法索引 → 命中《铜合金热处理图谱》§42：控制冷加工率 37% 后保温时效 2h，消除晶界脆性并最大化弹性极限。`;
     setStreamingText('');
     let i = 0;
     streamTimer.current = window.setInterval(() => {
@@ -34,153 +160,311 @@ const CuproRagDemo: React.FC = () => {
         streamTimer.current = undefined;
         setIsStreaming(false);
       }
-    }, 28);
+    }, 26);
   };
 
   return (
-    <div className="rounded-lg border border-white/12 bg-black/25 p-3.5 text-xs">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          {(['DeepSeek', 'Qwen', 'Kimi'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setModel(m)}
-              className={`rounded-lg px-2 py-0.5 text-[11px] transition cursor-pointer ${
-                model === m
-                  ? 'bg-cyan-400/25 text-cyan-100 border border-cyan-300/40'
-                  : 'text-white/50 hover:text-white/80'
-              }`}
-            >
-              {m}
-            </button>
-          ))}
+    <div className="stage-window stage-window-cupro">
+      <div className="stage-window-bar">
+        <span className="stage-window-dots" aria-hidden="true">
+          <i data-dot="pink" />
+          <i data-dot="yellow" />
+          <i data-dot="blue" />
+        </span>
+        <span className="stage-window-title">CUPRO-RAG // HYBRID SSE</span>
+      </div>
+
+      <div className="stage-cupro-body">
+        <div className="stage-cupro-controls">
+          <div className="stage-seg-group" role="group" aria-label="切换推理模型">
+            {(['DeepSeek', 'Qwen', 'Kimi'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={model === m}
+                onClick={() => setModel(m)}
+                className="stage-seg-btn"
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={triggerStream}
+            disabled={isStreaming}
+            className="stage-action-btn"
+          >
+            <Play size={12} aria-hidden="true" />
+            <span>{isStreaming ? '流式输出中…' : '模拟检索流'}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={triggerStream}
-          disabled={isStreaming}
-          className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-cyan-200 hover:bg-white/18 transition cursor-pointer"
-        >
-          <Play className="h-2.5 w-2.5" />
-          <span>模拟 SSE 检索流</span>
-        </button>
-      </div>
 
-      <div className="mb-2 flex items-center gap-2 text-[10px] font-mono text-emerald-300/85">
-        <span className="rounded bg-emerald-400/15 px-1.5 py-0.5">Vector Top-8</span>
-        <span>+</span>
-        <span className="rounded bg-sky-400/15 px-1.5 py-0.5">BM25 召回</span>
-        <span>→</span>
-        <span className="rounded bg-purple-400/15 px-1.5 py-0.5 text-purple-200">Rerank 融合</span>
-      </div>
+        <div className="stage-pipeline" aria-label="混合检索管线">
+          <span className="stage-chip stage-chip-yellow">VECTOR TOP-8</span>
+          <span className="stage-arrow">+</span>
+          <span className="stage-chip stage-chip-blue">BM25 词法</span>
+          <span className="stage-arrow">→</span>
+          <span className="stage-chip stage-chip-pink">RERANK 融合</span>
+        </div>
 
-      <p className="min-h-[52px] font-mono text-[11px] leading-relaxed text-white/80">
-        {streamingText}
-        {isStreaming && <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-cyan-300" />}
-      </p>
+        <div className="stage-terminal-output" aria-live="polite">
+          <span className="stage-prompt" aria-hidden="true">&gt;_</span>
+          <p>
+            {streamingText}
+            {isStreaming && <span className="stage-cursor" aria-hidden="true" />}
+          </p>
+        </div>
+      </div>
     </div>
   );
 };
 
-/* 2. Dailo Real Screenshots + Interactive WidgetKit Micro-Preview */
-const dailoShots = [
-  { url: widgetPreviewUrl, label: '小组件', alt: 'Dailo 桌面小组件截图' },
-  { url: todayPreviewUrl, label: '今日页', alt: 'Dailo 今日页面截图' },
-].flatMap(({ url, ...shot }) => url ? [{ ...shot, url }] : []);
+/* 2. Dailo — Periwinkle Halftone Stage + Paper Habit Widget + Looping Real iPhone Animation */
+type DailoMediaItem =
+  | { kind: 'video'; url: string; poster?: string; label: string; alt: string }
+  | { kind: 'image'; url: string; label: string; alt: string };
 
-const DailoWidgetDemo: React.FC = () => {
+const dailoMediaItems: DailoMediaItem[] = [
+  ...(dailoDemoVideoUrl
+    ? [
+        {
+          kind: 'video' as const,
+          url: dailoDemoVideoUrl,
+          poster: dailoPosterUrl ?? todayPreviewUrl,
+          label: '实机动画',
+          alt: 'Dailo 实机操作循环演示',
+        },
+      ]
+    : []),
+  ...(todayPreviewUrl
+    ? [{ kind: 'image' as const, url: todayPreviewUrl, label: '今日页', alt: 'Dailo 今日页面实机截图' }]
+    : []),
+  ...(widgetPreviewUrl
+    ? [{ kind: 'image' as const, url: widgetPreviewUrl, label: '小组件', alt: 'Dailo 桌面小组件实机截图' }]
+    : []),
+];
+
+const DailoWidgetDemo: React.FC<{
+  reducedMotion: boolean;
+  onPreviewVideo: (state: PreviewModalState) => void;
+}> = ({ reducedMotion, onPreviewVideo }) => {
   const [tasks, setTasks] = useState([
     { id: 't1', name: '晨间温水 500ml', time: '08:30', done: true },
     { id: 't2', name: '推拉力量训练', time: '18:30', done: true },
-    { id: 't3', name: '睡前阅读 30m (04:00 日界)', time: '23:15', done: false },
+    { id: 't3', name: '睡前阅读 (04:00 日界)', time: '23:15', done: false },
   ]);
-  const [activeShot, setActiveShot] = useState<(typeof dailoShots)[number] | undefined>(dailoShots[0]);
+  const [activeMedia, setActiveMedia] = useState<DailoMediaItem | undefined>(dailoMediaItems[0]);
 
   const doneCount = tasks.filter((t) => t.done).length;
 
   return (
-    <div className={`grid grid-cols-1 gap-3 rounded-lg border border-white/12 bg-black/25 p-3.5 ${activeShot ? 'sm:grid-cols-2' : ''}`}>
-      {/* Interactive iOS Widget Simulation */}
-      <div className="flex flex-col justify-between rounded-lg bg-[#30382e] border border-white/12 p-3">
-        <div className="flex items-center justify-between">
+    <div className={`stage-dailo-layout ${activeMedia ? 'has-shot' : ''}`}>
+      <div className="stage-window stage-dailo-card">
+        <div className="stage-dailo-head">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-emerald-300/80 font-mono">
-              WidgetKit · Local
-            </div>
-            <div className="text-sm font-semibold text-white">
-              今日 {doneCount}/{tasks.length}
-            </div>
+            <span className="stage-eyebrow">WIDGETKIT · LOCAL</span>
+            <strong>今日 {doneCount}/{tasks.length}</strong>
           </div>
-          <div className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-mono text-amber-200 border border-amber-300/25">
-            <Flame className="h-3 w-3 text-amber-300" />
-            <span>{26 + doneCount}d</span>
-          </div>
+          <span className="stage-streak-stamp">
+            <Flame size={13} aria-hidden="true" />
+            <span>{26 + doneCount}D</span>
+          </span>
         </div>
 
-        <div className="my-2.5 space-y-1.5">
+        <div className="stage-dailo-list">
           {tasks.map((t) => (
             <button
               key={t.id}
               type="button"
+              aria-pressed={t.done}
               onClick={() =>
                 setTasks((prev) =>
                   prev.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x))
                 )
               }
-              className="flex w-full items-center justify-between rounded-xl bg-white/[0.05] px-2.5 py-1.5 text-left text-[11px] hover:bg-white/10 transition cursor-pointer"
+              className="stage-habit-row"
             >
-              <span className="flex items-center gap-1.5 truncate">
-                {t.done ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                ) : (
-                  <Circle className="h-3.5 w-3.5 shrink-0 text-white/35" />
-                )}
-                <span className={t.done ? 'line-through text-white/45' : 'text-white/90'}>
-                  {t.name}
-                </span>
+              <span className="stage-checkbox" data-checked={t.done || undefined} aria-hidden="true">
+                {t.done && <Check size={11} strokeWidth={3} />}
               </span>
-              <span className="font-mono text-[10px] text-white/40">{t.time}</span>
+              <span className="stage-habit-name" data-done={t.done || undefined}>
+                {t.name}
+              </span>
+              <time>{t.time}</time>
             </button>
           ))}
         </div>
-
-        <div className="text-[10px] text-white/40">点选任务切换完成状态</div>
+        <div className="stage-dailo-foot">点击事项打卡 · 右侧循环播放实机动画</div>
       </div>
 
-      {activeShot && <div className="relative flex flex-col items-center justify-between overflow-hidden rounded-lg border border-white/10 bg-[#22241f] p-2">
-        <div className="mb-1.5 flex w-full items-center justify-between px-1">
-          <span className="text-[10px] font-mono text-white/50">Dailo 实机截图</span>
-          <div className="flex gap-1">
-            {dailoShots.map((shot) => (
-              <button
-                key={shot.label}
-                type="button"
-                onClick={() => setActiveShot(shot)}
-                className={`rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
-                  activeShot === shot ? 'bg-white/18 text-white' : 'text-white/45'
-                }`}
-              >
-                {shot.label}
-              </button>
-            ))}
-          </div>
+      {activeMedia && (
+        <div className="stage-phone-showcase">
+          {dailoMediaItems.length > 1 && (
+            <div className="stage-phone-tabs" role="group" aria-label="切换 Dailo 演示视图">
+              {dailoMediaItems.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  aria-pressed={activeMedia.label === item.label}
+                  onClick={() => setActiveMedia(item)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeMedia.kind === 'video' ? (
+            <LoopingPhoneFrame
+              videoUrl={activeMedia.url}
+              posterUrl={activeMedia.poster}
+              alt={activeMedia.alt}
+              reducedMotion={reducedMotion}
+              onExpand={() =>
+                onPreviewVideo({
+                  kind: 'video',
+                  title: 'Dailo · 实机功能循环演示',
+                  subtitle: '零云端 iOS 原生打卡、分段日程与桌面小组件同步',
+                  videoUrl: activeMedia.url,
+                  posterUrl: activeMedia.poster,
+                })
+              }
+            />
+          ) : (
+            <div className="stage-phone-frame">
+              <img
+                src={activeMedia.url}
+                width={441}
+                height={960}
+                decoding="async"
+                alt={activeMedia.alt}
+                loading="lazy"
+              />
+            </div>
+          )}
         </div>
-        <img
-          src={activeShot.url}
-          width={441}
-          height={960}
-          decoding="async"
-          alt={activeShot.alt}
-          className="h-32 w-auto rounded-xl object-contain shadow-md"
-          loading="lazy"
-        />
-      </div>}
+      )}
     </div>
   );
 };
 
-/* 3. Stomplike Procedural Pixel Physics Mini-Canvas */
+/* 3. 食光日记 — Warm Apricot Stage + Four-Meal AI Journal Card + Looping MiniProgram Animation */
+const MEAL_SLOTS = [
+  {
+    id: 'breakfast',
+    slot: '早餐',
+    time: '08:20',
+    dish: '燕麦拿铁 & 太阳蛋吐司',
+    styleNote: '暖阳水彩手绘卡 · 已归档食光册',
+    nutrition: '约 410 kcal · 蛋白质均衡',
+    recorded: true,
+  },
+  {
+    id: 'lunch',
+    slot: '午餐',
+    time: '12:40',
+    dish: '香煎牛肉杂粮碗',
+    styleNote: '胶片插画质感 · 份量修正 1.0x',
+    nutrition: '约 620 kcal · 膳食纤维充足',
+    recorded: true,
+  },
+  {
+    id: 'dinner',
+    slot: '晚餐',
+    time: '19:10',
+    dish: '红油抄手 & 时蔬汤面',
+    styleNote: '烟火气手账贴纸 · 任务防陈旧保护',
+    nutrition: '约 580 kcal · 碳水温和补充',
+    recorded: true,
+  },
+  {
+    id: 'supper',
+    slot: '夜宵',
+    time: '22:30',
+    dish: '热牛奶与两块曲奇',
+    styleNote: '星夜插画卡位 · 随时补记温柔收尾',
+    nutrition: '约 210 kcal · 睡前轻负担',
+    recorded: false,
+  },
+] as const;
+
+const ShiguangJournalDemo: React.FC<{
+  reducedMotion: boolean;
+  onPreviewVideo: (state: PreviewModalState) => void;
+}> = ({ reducedMotion, onPreviewVideo }) => {
+  const [selectedSlotId, setSelectedSlotId] = useState<(typeof MEAL_SLOTS)[number]['id']>('breakfast');
+  const currentMeal = MEAL_SLOTS.find((m) => m.id === selectedSlotId) ?? MEAL_SLOTS[0];
+
+  return (
+    <div className={`stage-dailo-layout ${shiguangDemoVideoUrl ? 'has-shot' : ''}`}>
+      <div className="stage-window stage-shiguang-card">
+        <div className="stage-dailo-head">
+          <div>
+            <span className="stage-eyebrow stage-eyebrow-warm">AIGC FOOD JOURNAL</span>
+            <strong>今天吃了什么 · 4 餐卡位</strong>
+          </div>
+          <span className="stage-streak-stamp stage-shiguang-stamp">
+            <Utensils size={12} aria-hidden="true" />
+            <span>食光手账</span>
+          </span>
+        </div>
+
+        <div className="stage-meal-tabs" role="group" aria-label="切换四餐手账卡位">
+          {MEAL_SLOTS.map((meal) => (
+            <button
+              key={meal.id}
+              type="button"
+              aria-pressed={selectedSlotId === meal.id}
+              onClick={() => setSelectedSlotId(meal.id)}
+              className="stage-meal-tab"
+            >
+              <span>{meal.slot}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="stage-meal-detail">
+          <div className="stage-meal-title-row">
+            <strong>{currentMeal.dish}</strong>
+            <time>{currentMeal.time}</time>
+          </div>
+          <p className="stage-meal-style">✦ {currentMeal.styleNote}</p>
+          <span className="stage-meal-nutri">{currentMeal.nutrition}</span>
+        </div>
+
+        <div className="stage-dailo-foot">点击四餐切换手账 · 右侧循环演示小程序</div>
+      </div>
+
+      {shiguangDemoVideoUrl && (() => {
+        const videoUrl = shiguangDemoVideoUrl;
+        return (
+          <div className="stage-phone-showcase">
+            <span className="stage-phone-kicker">实机循环演示</span>
+            <LoopingPhoneFrame
+              videoUrl={videoUrl}
+              posterUrl={shiguangPosterUrl}
+              alt="食光日记小程序实机操作循环演示"
+              reducedMotion={reducedMotion}
+              onExpand={() =>
+                onPreviewVideo({
+                  kind: 'video',
+                  title: '食光日记 · 小程序实机循环演示',
+                  subtitle: '四餐照片记录、AI 风格化手账生成与日历食光收藏',
+                  videoUrl,
+                  posterUrl: shiguangPosterUrl,
+                })
+              }
+            />
+          </div>
+        );
+      })()}
+    </div>
+  );
+};
+
+/* 4. Stomplike — Poster-Palette Procedural Pixel Jump Stage */
 function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [stompScore, setStompScore] = useState(12);
@@ -194,16 +478,16 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
     if (!ctx) return;
 
     let raf = 0;
-    let heroX = 48;
-    let heroY = 60;
+    let heroX = 52;
+    let heroY = 58;
     let vy = -3.2;
-    let vx = 1.35;
+    let vx = 1.4;
     const particles: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = [];
 
     const platforms = [
-      { x: 18, y: 98, w: 72 },
-      { x: 112, y: 84, w: 68 },
-      { x: 202, y: 96, w: 76 },
+      { x: 20, y: 102, w: 74 },
+      { x: 118, y: 82, w: 72 },
+      { x: 214, y: 98, w: 74 },
     ];
 
     const spawnBurst = (bx: number, by: number, color: string) => {
@@ -211,8 +495,8 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
         particles.push({
           x: bx,
           y: by,
-          vx: (Math.random() - 0.5) * 3.4,
-          vy: -Math.random() * 3 - 0.6,
+          vx: (Math.random() - 0.5) * 3.6,
+          vy: -Math.random() * 3.2 - 0.6,
           life: 24,
           color,
         });
@@ -228,18 +512,20 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
         return;
       }
       renderedAt = time;
-      ctx.fillStyle = '#090d1a';
+
+      ctx.fillStyle = '#22276f';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Starlight pixels
-      ctx.fillStyle = 'rgba(165, 243, 252, 0.35)';
-      for (let i = 0; i < 14; i++) {
-        ctx.fillRect((i * 23) % canvas.width, (i * 17 + 9) % 72, 2, 2);
+      ctx.fillStyle = 'rgba(197, 205, 255, 0.55)';
+      for (let gx = 14; gx < canvas.width; gx += 24) {
+        for (let gy = 14; gy < canvas.height - 16; gy += 22) {
+          ctx.fillRect(gx, gy, 2, 2);
+        }
       }
 
       if (boostRef.current) {
-        vy = -5.1;
-        spawnBurst(heroX + 6, heroY + 12, '#fcd34d');
+        vy = -5.2;
+        spawnBurst(heroX + 7, heroY + 14, '#fff090');
         boostRef.current = false;
       }
 
@@ -247,45 +533,44 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
       heroX += vx;
       heroY += vy;
 
-      if (heroX > canvas.width - 24) vx = -Math.abs(vx);
+      if (heroX > canvas.width - 26) vx = -Math.abs(vx);
       if (heroX < 16) vx = Math.abs(vx);
 
-      // Platform collision + procedural bounce
       for (const p of platforms) {
-        if (vy > 0 && heroX + 12 > p.x && heroX < p.x + p.w && heroY + 14 >= p.y && heroY + 14 <= p.y + 9) {
+        if (vy > 0 && heroX + 14 > p.x && heroX < p.x + p.w && heroY + 14 >= p.y && heroY + 14 <= p.y + 9) {
           heroY = p.y - 14;
-          vy = -4.2;
-          spawnBurst(heroX + 6, p.y, '#67e8f9');
+          vy = -4.3;
+          spawnBurst(heroX + 7, p.y, '#f47da6');
         }
       }
-      if (heroY > 96) {
-        heroY = 96;
-        vy = -4.4;
+      if (heroY > 100) {
+        heroY = 100;
+        vy = -4.5;
       }
 
-      // Draw moss-crystal pixel platforms
       for (const p of platforms) {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(p.x, p.y, p.w, 8);
-        ctx.fillStyle = '#34d399';
-        ctx.fillRect(p.x, p.y, p.w, 3);
+        ctx.fillStyle = '#141747';
+        ctx.fillRect(p.x + 4, p.y + 4, p.w, 10);
+        ctx.fillStyle = '#f785ac';
+        ctx.fillRect(p.x, p.y, p.w, 10);
+        ctx.fillStyle = '#fffbf1';
+        ctx.fillRect(p.x, p.y, p.w, 2);
       }
 
-      // Flagpole on right
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(264, 58, 2, 38);
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(254, 58, 10, 7);
+      ctx.fillStyle = '#fffbf1';
+      ctx.fillRect(274, 54, 3, 44);
+      ctx.fillStyle = '#f47da6';
+      ctx.fillRect(261, 54, 13, 9);
 
-      // Pixel Hero (Artisan Leo)
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(Math.round(heroX), Math.round(heroY), 12, 14);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.round(heroX) + 2, Math.round(heroY) - 3, 8, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(heroX) + (vx > 0 ? 8 : 2), Math.round(heroY) + 3, 2, 2);
+      const hx = Math.round(heroX);
+      const hy = Math.round(heroY);
+      ctx.fillStyle = '#f785ac';
+      ctx.fillRect(hx + 3, hy + 3, 14, 14);
+      ctx.fillStyle = '#fff090';
+      ctx.fillRect(hx, hy, 14, 14);
+      ctx.fillStyle = '#1a1919';
+      ctx.fillRect(hx + (vx > 0 ? 9 : 3), hy + 4, 3, 3);
 
-      // Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
         pt.x += pt.vx;
@@ -323,36 +608,35 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
   }, [reducedMotion]);
 
   return (
-    <button type="button"
+    <button
+      type="button"
       onClick={() => {
         boostRef.current = true;
         setStompScore((s) => s + 1);
         requestFrame.current();
       }}
-      className="group relative w-full overflow-hidden rounded-2xl border border-white/12 bg-black/50 p-3 text-left cursor-pointer"
+      className="stage-stomp-frame"
       title="点击画布触发高弹星辉踩踏"
     >
-      <span className="mb-2 flex items-center justify-between text-[11px]">
-        <span className="font-mono text-violet-200">像素游戏预览</span>
-        <span className="rounded-full bg-amber-300/15 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-          连踩 ×{stompScore} · 点击起跳
-        </span>
+      <span className="stage-stomp-hud">
+        <span className="stage-stomp-tag">WORLD 1-1 · 跃迁王国</span>
+        <span className="stage-stomp-score">连踩 ×{stompScore} · 点击起跳 ↑</span>
       </span>
       <canvas
         ref={canvasRef}
-        width={296}
-        height={114}
-        className="w-full rounded-xl border border-white/8 bg-[#090d1a]"
+        width={312}
+        height={124}
+        className="stage-stomp-canvas"
       />
     </button>
   );
 }
 
-/* 4. Feishu-Lite-Blocks Interactive Slash / + Menu Demo */
+/* 5. Feishu-Lite-Blocks — Warm Sand Grid + Paper Sheet + Cobalt '+' Menu */
 const FeishuSlashDemo: React.FC = () => {
   const [blocks, setBlocks] = useState<string[]>([
-    '在 Obsidian 中按 Enter 新建段落',
-    '☑  文件以 Markdown 保存',
+    'Enter 分段呼吸感 · Shift+Enter 紧凑换行',
+    '☑ 底层 100% 保持干净本地 Markdown',
   ]);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -362,54 +646,55 @@ const FeishuSlashDemo: React.FC = () => {
   };
 
   return (
-    <div className="relative rounded-lg border border-white/12 bg-black/25 p-3.5 text-xs">
-      <div className="mb-2 flex items-center justify-between text-[10px] font-mono text-white/45">
-        <span>Obsidian Live Preview · CodeMirror 6</span>
-        <span>点击「+」体验快捷块插入</span>
+    <div className="stage-window stage-feishu-sheet">
+      <div className="stage-feishu-ruler">
+        <span>OBSIDIAN · CODEMIRROR 6</span>
+        <span>LIVE PREVIEW</span>
       </div>
 
-      <div className="space-y-2">
+      <div className="stage-feishu-lines">
         {blocks.map((b, i) => (
-          <div
-            key={i}
-            className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[12px] text-white/85 border border-white/6"
-          >
+          <div key={i} className="stage-feishu-block">
             {b}
           </div>
         ))}
 
-        <div className="flex items-center gap-2 pt-0.5">
+        <div className="stage-feishu-trigger-row">
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+            className="stage-plus-btn"
+            aria-label="打开快捷块插入菜单"
+          >
+            <Plus size={16} strokeWidth={3} />
+          </button>
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-400/20 text-blue-200 border border-blue-300/30 hover:bg-blue-400/35 transition cursor-pointer"
+            className="stage-feishu-placeholder"
           >
-            <Plus className="h-3.5 w-3.5" />
+            {menuOpen ? '选择要插入的文档块…' : '点击左侧「+」体验飞书式块插入…'}
           </button>
-          <span
-            onClick={() => setMenuOpen(true)}
-            className="text-white/40 text-[11px] cursor-text"
-          >
-            选择要插入的内容…
-          </span>
         </div>
       </div>
 
       {menuOpen && (
-        <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/15 bg-[#0e1629]/95 p-2 shadow-xl">
+        <div className="stage-feishu-menu" role="group" aria-label="插入块类型">
           {[
-            { label: 'H2 二级标题', val: '## 架构拆解小节' },
-            { label: '☑ 待办任务', val: '☐ 验证多端行高一致性' },
-            { label: '💡 高亮 Callout', val: '> [!TIP] 段落间距自动映射 CSS 变量' },
-            { label: '</> 代码片段', val: '`ViewPlugin.fromClass(...)`' },
+            { code: 'H2', label: '二级标题', val: '## 架构拆解小节' },
+            { code: '☑', label: '待办任务', val: '☐ 验证多端行高一致性' },
+            { code: '★', label: '高亮标注', val: '> [!TIP] 段距自动映射 CSS 变量' },
+            { code: '</>', label: '代码片段', val: '`ViewPlugin.fromClass(...)`' },
           ].map((item) => (
             <button
               key={item.label}
               type="button"
               onClick={() => insertBlock(item.val)}
-              className="rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-left text-[11px] text-white/85 hover:bg-blue-400/20 hover:text-white transition cursor-pointer"
+              className="stage-feishu-menu-item"
             >
-              {item.label}
+              <strong>{item.code}</strong>
+              <span>{item.label}</span>
             </button>
           ))}
         </div>
@@ -418,71 +703,299 @@ const FeishuSlashDemo: React.FC = () => {
   );
 };
 
+/* Theater Modal for 1:1 Looping Video Inspection & Lazy-Mounted Project Iframe Sandbox */
+const CraftPreviewModal: React.FC<{
+  preview: PreviewModalState;
+  onClose: () => void;
+}> = ({ preview, onClose }) => {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const prevOverflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      dialog.close();
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label={preview.kind === 'video' ? preview.title : preview.project.title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={`craft-preview-dialog-shell ${
+        preview.kind === 'iframe' ? 'is-sandbox' : 'is-video'
+      }`}
+    >
+      <div className="craft-preview-dialog">
+        <header className="note-dialog-head">
+          <div className="note-dialog-meta">
+            <span className="note-dialog-mode-title">
+              {preview.kind === 'video' ? 'LOOP SHOWCASE // 实机循环演示' : 'LIVE SANDBOX // 在线沙盒'}
+            </span>
+            <strong className="craft-preview-head-title">
+              {preview.kind === 'video' ? preview.title : preview.project.title}
+            </strong>
+          </div>
+
+          <div className="note-dialog-actions">
+            {preview.kind === 'iframe' && (
+              <>
+                <div className="stage-seg-group" role="group" aria-label="切换预览视口">
+                  <button
+                    type="button"
+                    aria-pressed={viewport === 'desktop'}
+                    onClick={() => setViewport('desktop')}
+                    className="stage-seg-btn"
+                  >
+                    <Monitor size={12} aria-hidden="true" /> 桌面
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewport === 'mobile'}
+                    onClick={() => setViewport('mobile')}
+                    className="stage-seg-btn"
+                  >
+                    <Smartphone size={12} aria-hidden="true" /> 手机
+                  </button>
+                </div>
+                <a
+                  href={preview.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="note-tool-btn"
+                >
+                  <span>新窗口打开</span>
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭预览"
+              className="note-tool-btn note-tool-close"
+            >
+              <X size={16} strokeWidth={2.5} />
+            </button>
+          </div>
+        </header>
+
+        <div className="craft-preview-body">
+          {preview.kind === 'video' ? (
+            <div className="craft-video-lightbox">
+              <div className="stage-phone-frame craft-lightbox-phone">
+                <video
+                  src={preview.videoUrl}
+                  poster={preview.posterUrl}
+                  width={540}
+                  height={1116}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  disablePictureInPicture
+                />
+              </div>
+              <p className="craft-lightbox-caption">{preview.subtitle}</p>
+            </div>
+          ) : (
+            <div className="craft-sandbox-frame-wrap" data-viewport={viewport}>
+              <iframe
+                src={preview.url}
+                title={`${preview.project.title} 在线预览`}
+                loading="lazy"
+                allow="fullscreen; clipboard-read; clipboard-write"
+                className="craft-sandbox-iframe"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+};
+
 export const CraftView: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
   const flagships = CRAFT_PROJECTS.filter((project) => project.tier === 'flagship');
   const experiments = CRAFT_PROJECTS.filter((project) => project.tier === 'wip');
+  const [previewModal, setPreviewModal] = useState<PreviewModalState | null>(null);
+  const hasOddFlagships = flagships.length % 2 === 1;
 
   return (
-    <section id="work" aria-labelledby="work-title" className="page-width content-page craft-page">
-      <header className="content-heading">
-        <div>
-          <h2 id="work-title">作品<span>.</span></h2>
-          <p>自己做的应用、插件和游戏。有些项目可以直接在这里试用。</p>
-        </div>
-        <a className="text-link" href="https://github.com/continuing2022" target="_blank" rel="noreferrer">
-          GitHub <ExternalLink size={14} aria-hidden="true" />
-        </a>
-      </header>
+    <section id="work" aria-labelledby="work-title" className="craft-section">
+      <div className="page-width content-page">
+        <header className="content-heading">
+          <div>
+            <div className="section-eyebrow">01 / CRAFT &amp; EXHIBITION</div>
+            <h2 id="work-title">作品<span>.</span></h2>
+            <p>独立开发的应用、小程序、插件和像素游戏。每张展板都可直接上手交互或观看实机循环演示。</p>
+          </div>
+          <a
+            className="poster-button"
+            href="https://github.com/continuing2022"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub 全部仓库 <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </header>
 
-      <div className="project-grid">
-        {flagships.map((project) => (
-          <article key={project.id} id={`project-${project.id}`} tabIndex={-1} className="project">
-            <div className="project-meta">{project.domain}</div>
-            <h3>{project.title}</h3>
-            <p className="project-subtitle">{project.subtitle}</p>
-            <p className="project-description">{project.description}</p>
+        <div className="craft-exhibition-grid">
+          {flagships.map((project, index) => (
+            <article
+              key={project.id}
+              id={`project-${project.id}`}
+              tabIndex={-1}
+              className={`craft-poster-card ${
+                hasOddFlagships && index === 0 ? 'craft-poster-card-featured' : ''
+              }`}
+            >
+              <div className="craft-poster-stage" data-stage={project.id}>
+                <div className="craft-stage-badge">
+                  <span>NO.0{index + 1}</span>
+                  <i>·</i>
+                  <span>LIVE DEMO</span>
+                </div>
+                {project.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
+                {project.interactiveDemo === 'dailo-widget' && (
+                  <DailoWidgetDemo
+                    reducedMotion={reduceMotion}
+                    onPreviewVideo={setPreviewModal}
+                  />
+                )}
+                {project.interactiveDemo === 'shiguang-journal' && (
+                  <ShiguangJournalDemo
+                    reducedMotion={reduceMotion}
+                    onPreviewVideo={setPreviewModal}
+                  />
+                )}
+                {project.interactiveDemo === 'stomplike-canvas' && (
+                  <StomplikeCanvasDemo reducedMotion={reduceMotion} />
+                )}
+                {project.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
+              </div>
 
-            <div className="project-preview">
-              {project.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
-              {project.interactiveDemo === 'dailo-widget' && <DailoWidgetDemo />}
-              {project.interactiveDemo === 'stomplike-canvas' && <StomplikeCanvasDemo reducedMotion={reduceMotion} />}
-              {project.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
-            </div>
+              <div className="craft-poster-body">
+                <div className="craft-meta-row">
+                  <span className="craft-domain-stamp">{project.domain}</span>
+                  <span className="craft-status-stamp">{project.statusBadge}</span>
+                </div>
 
-            <ul className="project-highlights">
-              {project.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
-            </ul>
-            <ProjectLinks project={project} />
-          </article>
-        ))}
-      </div>
+                <h3>{project.title}</h3>
+                <p className="craft-subtitle">{project.subtitle}</p>
+                <p className="craft-description">{project.description}</p>
 
-      <section className="project-experiments" aria-labelledby="experiments-title">
-        <h3 id="experiments-title">进行中的项目</h3>
-        <div className="project-grid">
-          {experiments.map((project) => (
-            <article key={project.id} id={`project-${project.id}`} tabIndex={-1} className="project">
-              <div className="project-meta">{project.domain}</div>
-              <h4>{project.title}</h4>
-              <p className="project-subtitle">{project.subtitle}</p>
-              <p className="project-description">{project.description}</p>
-              <ProjectLinks project={project} />
+                <details className="craft-highlights-drawer">
+                  <summary>
+                    <span>核心工程亮点 ({project.highlights.length})</span>
+                  </summary>
+                  <ul className="craft-highlights-list">
+                    {project.highlights.map((highlight) => (
+                      <li key={highlight}>{highlight}</li>
+                    ))}
+                  </ul>
+                </details>
+
+                <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
+              </div>
             </article>
           ))}
         </div>
-      </section>
+
+        <section className="craft-wip-section" aria-labelledby="experiments-title">
+          <div className="craft-wip-header">
+            <div>
+              <span className="section-eyebrow">LAB / WORK IN PROGRESS</span>
+              <h3 id="experiments-title">孵化与实验切片<span>.</span></h3>
+            </div>
+            <span className="craft-wip-note">
+              <Sparkles size={14} aria-hidden="true" /> 探索中的跨端原型与自动化研发工具包
+            </span>
+          </div>
+
+          <div className="craft-wip-grid">
+            {experiments.map((project, idx) => (
+              <article
+                key={project.id}
+                id={`project-${project.id}`}
+                tabIndex={-1}
+                className="craft-wip-ticket"
+                data-tape={idx % 3}
+              >
+                <div className="craft-wip-top">
+                  <span className="craft-wip-num">WIP · 0{idx + 1}</span>
+                  <span className="craft-domain-stamp">{project.domain}</span>
+                </div>
+                <h4>{project.title}</h4>
+                <p className="craft-subtitle">{project.subtitle}</p>
+                <p className="craft-description">{project.description}</p>
+                <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {previewModal && (
+        <CraftPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />
+      )}
     </section>
   );
 };
 
-function ProjectLinks({ project }: { project: (typeof CRAFT_PROJECTS)[number] }) {
+function ProjectLinks({
+  project,
+  onOpenSandbox,
+}: {
+  project: CraftProject;
+  onOpenSandbox: (state: PreviewModalState) => void;
+}) {
   return (
-    <footer className="project-footer">
-      <span>{project.techStack.join(' · ')}</span>
-      <div>
+    <footer className="craft-card-footer">
+      <div className="craft-tech-tags" aria-label="技术栈">
+        {project.techStack.map((tech) => (
+          <span key={tech}>{tech}</span>
+        ))}
+      </div>
+      <div className="craft-repo-links">
+        {project.liveUrl && ((liveUrl) => (
+          <button
+            type="button"
+            onClick={() =>
+              onOpenSandbox({
+                kind: 'iframe',
+                project,
+                url: liveUrl,
+              })
+            }
+            className="craft-repo-btn craft-sandbox-btn"
+          >
+            <Play size={12} aria-hidden="true" />
+            <span>{project.liveLabel ?? '在线试玩'}</span>
+          </button>
+        ))(project.liveUrl)}
         {project.repoUrls.map((repo) => (
-          <a className="text-link" key={repo.url} href={repo.url} target="_blank" rel="noreferrer">
-            {repo.label} <ExternalLink size={13} aria-hidden="true" />
+          <a
+            className="craft-repo-btn"
+            key={repo.url}
+            href={repo.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>{repo.label}</span>
+            <ArrowUpRight size={14} aria-hidden="true" />
           </a>
         ))}
       </div>

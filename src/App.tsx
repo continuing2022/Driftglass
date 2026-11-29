@@ -10,18 +10,23 @@ import { CURATED_EXTRA_CARDS } from './data/curatedData';
 import { FloatingDock } from './components/FloatingDock';
 import { NotesView } from './components/NotesView';
 import { PosterHome } from './components/PosterHome';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
 
 import { CraftView } from './components/CraftView';
 import { TravelJournal } from './components/TravelJournal';
 import { WorkoutLog } from './components/WorkoutLog';
-const CardDetailModal = lazy(() => import('./components/CardDetailModal').then(
-  ({ CardDetailModal }) => ({ default: CardDetailModal })
-));
+
+const CardDetailModal = lazy(() =>
+  import('./components/CardDetailModal').then(({ CardDetailModal }) => ({
+    default: CardDetailModal,
+  }))
+);
+
 const BUILT_IN_CARDS = [...CURATED_EXTRA_CARDS, ...OBSIDIAN_SEED_CARDS];
 const BUILT_IN_IDS = new Set(BUILT_IN_CARDS.map((card) => card.id));
+
 function readLegacyLink() {
   const [section, encodedId] = window.location.hash.slice(1).split('/');
   if (!encodedId) return;
@@ -81,7 +86,6 @@ export const App: React.FC = () => {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-  // Save persisted state
   useEffect(() => {
     if (lastSaved.current === persisted) return;
     try {
@@ -93,7 +97,6 @@ export const App: React.FC = () => {
     }
   }, [persisted]);
 
-  // Merge built-in seed cards + user overrides/additions - deleted cards
   const allCards = useMemo<SpaceCard[]>(() => {
     const deletedSet = new Set(persisted.deletedCardIds);
     const mergedMap = new Map<string, SpaceCard>();
@@ -119,16 +122,31 @@ export const App: React.FC = () => {
     setIsCreateModalOpen(false);
   }, []);
 
-  const recentNotes = useMemo(() => [...allCards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [allCards]);
-  const archivedNotes = useMemo(() => [...recentNotes].sort((a, b) => Number(Boolean(b.pinnedRecommend)) - Number(Boolean(a.pinnedRecommend))), [recentNotes]);
+  const recentNotes = useMemo(
+    () => [...allCards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [allCards]
+  );
+  const archivedNotes = useMemo(
+    () =>
+      [...recentNotes].sort(
+        (a, b) =>
+          Number(Boolean(b.pinnedRecommend)) - Number(Boolean(a.pinnedRecommend)) ||
+          Number(Boolean(b.featuredSeed)) - Number(Boolean(a.featuredSeed))
+      ),
+    [recentNotes]
+  );
   const readIds = useMemo(() => new Set(persisted.readCardIds), [persisted.readCardIds]);
 
   const handleSelectCard = useCallback((card: SpaceCard) => {
     setSelectedCardId(card.id);
-    setPersisted((prev) => prev.readCardIds.includes(card.id) ? prev : ({
-      ...prev,
-      readCardIds: [...prev.readCardIds, card.id],
-    }));
+    setPersisted((prev) =>
+      prev.readCardIds.includes(card.id)
+        ? prev
+        : {
+            ...prev,
+            readCardIds: [...prev.readCardIds, card.id],
+          }
+    );
   }, []);
 
   const handleSaveCard = useCallback((card: KnowledgeCard, isNew: boolean) => {
@@ -154,50 +172,60 @@ export const App: React.FC = () => {
       return {
         ...prev,
         customOrEditedCards,
-        deletedCardIds: BUILT_IN_IDS.has(id) ? [...new Set([...prev.deletedCardIds, id])] : prev.deletedCardIds,
+        deletedCardIds: BUILT_IN_IDS.has(id)
+          ? [...new Set([...prev.deletedCardIds, id])]
+          : prev.deletedCardIds,
         readCardIds: prev.readCardIds.filter((readId) => readId !== id),
       };
     });
   }, []);
 
-  const handleTogglePinRecommend = useCallback((card: KnowledgeCard) => {
-    handleSaveCard({ ...card, pinnedRecommend: !card.pinnedRecommend }, false);
-  }, [handleSaveCard]);
+  const handleTogglePinRecommend = useCallback(
+    (card: KnowledgeCard) => {
+      handleSaveCard({ ...card, pinnedRecommend: !card.pinnedRecommend }, false);
+    },
+    [handleSaveCard]
+  );
 
-  const handleSaveFootprint = useCallback((fp: CityFootprint) => {
-    const existing = persisted.footprints.some((item) => item.id === fp.id);
-    const id = `card-${fp.id}`;
-    const oldCard = persisted.customOrEditedCards[id];
-    const footprints = existing ? persisted.footprints.map((item) => item.id === fp.id ? fp : item) : [fp, ...persisted.footprints];
-    const next = { ...persisted, footprints };
-    if (!existing || oldCard) {
-      const coordinates = `${fp.lat}°, ${fp.lng}°`;
-      const angle = Math.random() * Math.PI * 2;
-      const lifeCard: KnowledgeCard = {
-        ...(oldCard ?? {
-          id,
-          category: 'life',
-          depth: 1,
-          x: Math.round(Math.cos(angle) * 260),
-          y: Math.round(Math.sin(angle) * 190),
-          relatedIds: [],
-          source: 'pulse',
-          pinnedRecommend: true,
-        }),
-        title: `📍 ${fp.city} · ${fp.vibeTag}`,
-        summary: [coordinates, fp.weather, fp.note].filter(Boolean).join(' · '),
-        content: fp.note,
-        tags: ['足迹', fp.city, fp.vibeTag],
-        updatedAt: localDateKey(),
-        meta: { ...oldCard?.meta, coordinates },
-      };
-      next.customOrEditedCards = { ...persisted.customOrEditedCards, [id]: lifeCard };
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    lastSaved.current = next;
-    setStorageError('');
-    setPersisted(next);
-  }, [persisted]);
+  const handleSaveFootprint = useCallback(
+    (fp: CityFootprint) => {
+      const existing = persisted.footprints.some((item) => item.id === fp.id);
+      const id = `card-${fp.id}`;
+      const oldCard = persisted.customOrEditedCards[id];
+      const footprints = existing
+        ? persisted.footprints.map((item) => (item.id === fp.id ? fp : item))
+        : [fp, ...persisted.footprints];
+      const next = { ...persisted, footprints };
+      if (!existing || oldCard) {
+        const coordinates = `${fp.lat}°, ${fp.lng}°`;
+        const angle = Math.random() * Math.PI * 2;
+        const lifeCard: KnowledgeCard = {
+          ...(oldCard ?? {
+            id,
+            category: 'life',
+            depth: 1,
+            x: Math.round(Math.cos(angle) * 260),
+            y: Math.round(Math.sin(angle) * 190),
+            relatedIds: [],
+            source: 'pulse',
+            pinnedRecommend: true,
+          }),
+          title: `📍 ${fp.city} · ${fp.vibeTag}`,
+          summary: [coordinates, fp.weather, fp.note].filter(Boolean).join(' · '),
+          content: fp.note,
+          tags: ['足迹', fp.city, fp.vibeTag],
+          updatedAt: localDateKey(),
+          meta: { ...oldCard?.meta, coordinates },
+        };
+        next.customOrEditedCards = { ...persisted.customOrEditedCards, [id]: lifeCard };
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      lastSaved.current = next;
+      setStorageError('');
+      setPersisted(next);
+    },
+    [persisted]
+  );
 
   const handleDeleteFootprint = useCallback((id: string) => {
     setPersisted((prev) => {
@@ -269,16 +297,19 @@ export const App: React.FC = () => {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [persisted]);
 
-  const handleImportData = useCallback(async (file: File) => {
-    try {
-      const next = parseSpaceSnapshot(await file.text(), true);
-      setPersisted(next);
-      closeModal();
-      setBackupMessage('空间快照已导入。');
-    } catch {
-      setBackupMessage('导入失败，请选择有效的空间快照 JSON 文件。');
-    }
-  }, [closeModal]);
+  const handleImportData = useCallback(
+    async (file: File) => {
+      try {
+        const next = parseSpaceSnapshot(await file.text(), true);
+        setPersisted(next);
+        closeModal();
+        setBackupMessage('空间快照已导入。');
+      } catch {
+        setBackupMessage('导入失败，请选择有效的空间快照 JSON 文件。');
+      }
+    },
+    [closeModal]
+  );
 
   const handleResetSpace = useCallback(() => {
     setPersisted({ ...DEFAULT_PERSISTED });
@@ -286,17 +317,21 @@ export const App: React.FC = () => {
     setBackupMessage('空间已恢复初始数据。');
   }, [closeModal]);
 
+  const jumpToSearch = useCallback(() => {
+    document.getElementById('notes')?.scrollIntoView();
+    setFocusSearch(true);
+  }, []);
+
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
       if (selectedCard || isCreateModalOpen) return;
       event.preventDefault();
-      document.getElementById('notes')?.scrollIntoView();
-      setFocusSearch(true);
+      jumpToSearch();
     };
     window.addEventListener('keydown', handleSearchShortcut);
     return () => window.removeEventListener('keydown', handleSearchShortcut);
-  }, [selectedCard, isCreateModalOpen]);
+  }, [selectedCard, isCreateModalOpen, jumpToSearch]);
 
   const acknowledgeSearchFocus = useCallback(() => setFocusSearch(false), []);
   const openCreateNote = () => {
@@ -310,35 +345,88 @@ export const App: React.FC = () => {
         onExportData={handleExportData}
         onImportData={handleImportData}
         onResetSpace={handleResetSpace}
+        onOpenSearch={jumpToSearch}
       />
 
       {(storageError || backupMessage) && (
-        <div role="status" className="fixed bottom-5 left-1/2 z-[100] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 border border-stone-950 bg-[#fffbf1] px-4 py-3 text-sm text-stone-950 shadow-[4px_4px_#1a1919]">
-          {storageError || backupMessage}
-          {!storageError && <button type="button" onClick={() => setBackupMessage('')} aria-label="关闭提示">×</button>}
+        <div role="status" className="site-toast">
+          <span>{storageError || backupMessage}</span>
+          {!storageError && (
+            <button type="button" onClick={() => setBackupMessage('')} aria-label="关闭提示">
+              ×
+            </button>
+          )}
         </div>
       )}
+
       <main>
         <PosterHome />
         <CraftView reduceMotion={reduceMotion} />
-        <NotesView cards={archivedNotes} readIds={readIds} modalOpen={modalOpen} reduceMotion={reduceMotion}
-          focusSearch={focusSearch} onSearchFocused={acknowledgeSearchFocus} searchQuery={searchQuery}
-          onChangeSearch={setSearchQuery} onSelectCard={handleSelectCard} onCreateNote={openCreateNote} />
-        <TravelJournal footprints={persisted.footprints} linkedFootprint={linkedFootprint} reduceMotion={reduceMotion}
-          onSave={handleSaveFootprint} onDelete={handleDeleteFootprint}>
-          <WorkoutLog workouts={persisted.workouts} onAddWorkout={handleAddWorkout} onDeleteWorkout={handleDeleteWorkout} />
-        </TravelJournal>
+        <NotesView
+          cards={archivedNotes}
+          readIds={readIds}
+          modalOpen={modalOpen}
+          reduceMotion={reduceMotion}
+          focusSearch={focusSearch}
+          onSearchFocused={acknowledgeSearchFocus}
+          searchQuery={searchQuery}
+          onChangeSearch={setSearchQuery}
+          onSelectCard={handleSelectCard}
+          onCreateNote={openCreateNote}
+        />
+        <TravelJournal
+          footprints={persisted.footprints}
+          linkedFootprint={linkedFootprint}
+          reduceMotion={reduceMotion}
+          onSave={handleSaveFootprint}
+          onDelete={handleDeleteFootprint}
+        />
+        <WorkoutLog
+          workouts={persisted.workouts}
+          onAddWorkout={handleAddWorkout}
+          onDeleteWorkout={handleDeleteWorkout}
+        />
       </main>
 
       <footer className="site-footer">
         <div className="page-width site-footer-inner">
-          <a href="#home" className="site-brand" aria-label="Continuing 首页">CONTINUING.</a>
-          <a href="https://github.com/continuing2022" target="_blank" rel="noreferrer">@continuing2022 <ArrowUpRight size={16} aria-hidden="true" /></a>
+          <div className="site-footer-brand">
+            <a href="#home" className="site-brand" aria-label="Continuing 首页">
+              CONTINUING.
+            </a>
+            <span className="site-footer-colophon">
+              EDITION 2026 // CRAFT · NOTES · ATLAS · PULSE
+            </span>
+          </div>
+
+          <div className="site-footer-links">
+            <a href="#work">01 作品</a>
+            <a href="#notes">02 笔记</a>
+            <a href="#life">03 旅行</a>
+            <a href="#pulse">04 运动</a>
+            <a href="#home" className="site-footer-top">
+              TOP <ArrowUp size={13} aria-hidden="true" />
+            </a>
+            <a
+              href="https://github.com/continuing2022"
+              target="_blank"
+              rel="noreferrer"
+              className="site-footer-gh"
+            >
+              @continuing2022 <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          </div>
         </div>
       </footer>
 
       {modalOpen && (
-        <Suspense fallback={<p role="status" className="fixed inset-x-0 top-1/2 z-[120] text-center">正在载入卡片…</p>}>
+        <Suspense
+          fallback={
+            <p role="status" className="site-loading-toast">
+              正在载入笔记…
+            </p>
+          }
+        >
           <CardDetailModal
             card={selectedCard}
             isCreateMode={isCreateModalOpen}

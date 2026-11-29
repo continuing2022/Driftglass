@@ -416,6 +416,25 @@ export const CRAFT_PROJECTS: CraftProject[] = [
     accentGradient: 'from-emerald-400/25 via-teal-500/10 to-cyan-500/20',
   },
   {
+    id: 'chart-the-map',
+    title: '食光日记',
+    subtitle: 'AI 餐食照片风格化手账与温和营养记录小程序',
+    tier: 'flagship',
+    statusBadge: 'Shipped · WeChat MiniProgram',
+    domain: 'WeChat MiniProgram / AIGC',
+    description:
+      '围绕早、午、晚、夜宵四个固定卡位设计的饮食手账微信小程序。接入腾讯云私有 COS 与混元多模态能力，实现餐食原图异步风格化插画绘制、份量修正与日历食光收藏回顾，内置任务 ID 防陈旧回写保护与完整单元测试。',
+    highlights: [
+      '早 / 午 / 晚 / 夜宵四餐固定卡位手账与日历时间轴温暖回顾体验',
+      '腾讯云私有 COS + 混元多模态驱动餐食照片异步风格化绘制与温和营养估算',
+      '本地模拟与云端双模式切换，异步任务独立轮询、防陈旧脏写保护与单测覆盖',
+    ],
+    techStack: ['微信小程序', 'Node.js', '腾讯云 COS', '混元大模型', 'AIGC 手账'],
+    repoUrls: [{ label: 'chart-the-map Repo', url: 'https://github.com/continuing2022/chart-the-map' }],
+    interactiveDemo: 'shiguang-journal',
+    accentGradient: 'from-amber-400/20 via-orange-500/10 to-rose-400/20',
+  },
+  {
     id: 'stomplike',
     title: 'Stomplike · 跃迁王国',
     subtitle: '纯代码生成视听资产的像素横版动作肉鸽游戏',
@@ -454,20 +473,6 @@ export const CRAFT_PROJECTS: CraftProject[] = [
     ],
     interactiveDemo: 'feishu-slash',
     accentGradient: 'from-blue-400/25 via-indigo-500/10 to-teal-400/20',
-  },
-  {
-    id: 'chart-the-map',
-    title: '食光日记 (chart-the-map)',
-    subtitle: 'AI 餐食照片风格化与温和营养记录微信小程序',
-    tier: 'wip',
-    statusBadge: 'MVP · 孵化实验',
-    domain: 'WeChat MiniProgram / AIGC',
-    description:
-      '围绕早、午、晚、夜宵四个固定卡位设计的饮食手账小程序。接入腾讯云私有 COS 与混元多模态能力，实现餐食原图异步风格化绘制、份量修正与日历回顾，内置任务 ID 防陈旧回写保护与完整单元测试。',
-    highlights: ['本地模拟与远端云 API 双模式切换', '异步风格化/营养任务独立轮询与防脏写保护'],
-    techStack: ['微信小程序', 'Node.js', '腾讯云 COS', '混元大模型'],
-    repoUrls: [{ label: 'chart-the-map Repo', url: 'https://github.com/continuing2022/chart-the-map' }],
-    accentGradient: 'from-amber-400/20 via-orange-500/10 to-rose-400/20',
   },
   {
     id: 'ledger-ai',
