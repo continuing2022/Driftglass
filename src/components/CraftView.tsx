@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { CRAFT_PROJECTS } from '../data/curatedData';
 import type { CraftProject } from '../types/space';
+import { ChapterOpener } from './ChapterOpener';
 
 type PreviewModalState =
   | {
@@ -827,125 +828,199 @@ const CraftPreviewModal: React.FC<{
   );
 };
 
+type CraftFilter = 'all' | 'ai' | 'app' | 'engine';
+
+const CRAFT_FILTERS: { id: CraftFilter; label: string }[] = [
+  { id: 'all', label: '全部展品' },
+  { id: 'ai', label: 'AI 与全栈' },
+  { id: 'app', label: '原生与跨端' },
+  { id: 'engine', label: '游戏与编辑器' },
+];
+
+function matchCraftFilter(project: CraftProject, filter: CraftFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'ai') return ['cupro', 'chart-the-map', 'agent-skills'].includes(project.id);
+  if (filter === 'app') return ['dailo', 'ledger-ai'].includes(project.id);
+  return ['stomplike', 'feishu-blocks', 'continuing-zine'].includes(project.id);
+}
+
 export const CraftView: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
-  const flagships = CRAFT_PROJECTS.filter((project) => project.tier === 'flagship');
-  const experiments = CRAFT_PROJECTS.filter((project) => project.tier === 'wip');
+  const [filter, setFilter] = useState<CraftFilter>('all');
   const [previewModal, setPreviewModal] = useState<PreviewModalState | null>(null);
+
+  useEffect(() => {
+    const ensureProjectVisible = () => {
+      if (window.location.hash.startsWith('#project-')) {
+        setFilter('all');
+      }
+    };
+    window.addEventListener('hashchange', ensureProjectVisible);
+    return () => window.removeEventListener('hashchange', ensureProjectVisible);
+  }, []);
+
+  const allFlagships = CRAFT_PROJECTS.filter((project) => project.tier === 'flagship');
+  const allExperiments = CRAFT_PROJECTS.filter((project) => project.tier === 'wip');
+  const flagships = allFlagships.filter((project) => matchCraftFilter(project, filter));
+  const experiments = allExperiments.filter((project) => matchCraftFilter(project, filter));
   const hasOddFlagships = flagships.length % 2 === 1;
 
   return (
     <section id="work" aria-labelledby="work-title" className="craft-section">
-      <div className="page-width content-page">
-        <header className="content-heading">
-          <div>
-            <div className="section-eyebrow">01 / CRAFT &amp; EXHIBITION</div>
-            <h2 id="work-title">作品<span>.</span></h2>
-            <p>独立开发的应用、小程序、插件和像素游戏。每张展板都可直接上手交互或观看实机循环演示。</p>
-          </div>
+      <ChapterOpener
+        num="01"
+        kicker="CRAFT & EXHIBITION"
+        titleId="work-title"
+        title="作品"
+        display={['SHIP', 'IT.']}
+        tone="blue"
+        lead="独立开发的应用、小程序、插件和像素游戏。每张展板都能直接在页面里交互试玩，或观看实机循环演示。"
+        stats={[
+          { value: String(allFlagships.length).padStart(2, '0'), label: '旗舰展板' },
+          { value: String(allExperiments.length).padStart(2, '0'), label: '孵化切片' },
+          {
+            value: String(CRAFT_PROJECTS.filter((p) => p.interactiveDemo).length).padStart(2, '0'),
+            label: '实机交互',
+          },
+        ]}
+        actions={
           <a
-            className="poster-button"
+            className="poster-button poster-button-primary"
             href="https://github.com/continuing2022"
             target="_blank"
             rel="noreferrer"
           >
             GitHub 全部仓库 <ArrowUpRight size={16} aria-hidden="true" />
           </a>
-        </header>
-
-        <div className="craft-exhibition-grid">
-          {flagships.map((project, index) => (
-            <article
-              key={project.id}
-              id={`project-${project.id}`}
-              tabIndex={-1}
-              className={`craft-poster-card ${
-                hasOddFlagships && index === 0 ? 'craft-poster-card-featured' : ''
-              }`}
-            >
-              <div className="craft-poster-stage" data-stage={project.id}>
-                <div className="craft-stage-badge">
-                  <span>NO.0{index + 1}</span>
-                  <i>·</i>
-                  <span>LIVE DEMO</span>
-                </div>
-                {project.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
-                {project.interactiveDemo === 'dailo-widget' && (
-                  <DailoWidgetDemo
-                    reducedMotion={reduceMotion}
-                    onPreviewVideo={setPreviewModal}
-                  />
-                )}
-                {project.interactiveDemo === 'shiguang-journal' && (
-                  <ShiguangJournalDemo
-                    reducedMotion={reduceMotion}
-                    onPreviewVideo={setPreviewModal}
-                  />
-                )}
-                {project.interactiveDemo === 'stomplike-canvas' && (
-                  <StomplikeCanvasDemo reducedMotion={reduceMotion} />
-                )}
-                {project.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
-              </div>
-
-              <div className="craft-poster-body">
-                <div className="craft-meta-row">
-                  <span className="craft-domain-stamp">{project.domain}</span>
-                  <span className="craft-status-stamp">{project.statusBadge}</span>
-                </div>
-
-                <h3>{project.title}</h3>
-                <p className="craft-subtitle">{project.subtitle}</p>
-                <p className="craft-description">{project.description}</p>
-
-                <details className="craft-highlights-drawer">
-                  <summary>
-                    <span>核心工程亮点 ({project.highlights.length})</span>
-                  </summary>
-                  <ul className="craft-highlights-list">
-                    {project.highlights.map((highlight) => (
-                      <li key={highlight}>{highlight}</li>
-                    ))}
-                  </ul>
-                </details>
-
-                <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
-              </div>
-            </article>
-          ))}
+        }
+      />
+      <div className="page-width content-page">
+        <div className="chapter-subhead craft-toolbar-bar">
+          <span>EXHIBITION // 互动作品展厅</span>
+          <i />
+          <div className="craft-filter-tabs" role="group" aria-label="按方向筛选作品">
+            {CRAFT_FILTERS.map((item) => {
+              const count = CRAFT_PROJECTS.filter((p) => matchCraftFilter(p, item.id)).length;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={filter === item.id}
+                  onClick={() => setFilter(item.id)}
+                  className="craft-filter-tab"
+                >
+                  <span>{item.label}</span>
+                  <em>{String(count).padStart(2, '0')}</em>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <section className="craft-wip-section" aria-labelledby="experiments-title">
-          <div className="craft-wip-header">
-            <div>
-              <span className="section-eyebrow">LAB / WORK IN PROGRESS</span>
-              <h3 id="experiments-title">孵化与实验切片<span>.</span></h3>
-            </div>
-            <span className="craft-wip-note">
-              <Sparkles size={14} aria-hidden="true" /> 探索中的跨端原型与自动化研发工具包
-            </span>
-          </div>
-
-          <div className="craft-wip-grid">
-            {experiments.map((project, idx) => (
+        {flagships.length > 0 && (
+          <div className="craft-exhibition-grid">
+            {flagships.map((project, index) => (
               <article
                 key={project.id}
                 id={`project-${project.id}`}
                 tabIndex={-1}
-                className="craft-wip-ticket"
-                data-tape={idx % 3}
+                className={`craft-poster-card ${
+                  hasOddFlagships && index === 0 ? 'craft-poster-card-featured' : ''
+                }`}
               >
-                <div className="craft-wip-top">
-                  <span className="craft-wip-num">WIP · 0{idx + 1}</span>
-                  <span className="craft-domain-stamp">{project.domain}</span>
+                <div className="craft-poster-stage" data-stage={project.id}>
+                  <div className="craft-stage-top-strip">
+                    <div className="craft-stage-badge">
+                      <span>NO.0{allFlagships.findIndex((p) => p.id === project.id) + 1}</span>
+                      <i>·</i>
+                      <span>INTERACTIVE STAGE</span>
+                    </div>
+                    <span className="craft-stage-domain-pill">{project.domain}</span>
+                  </div>
+
+                  {project.interactiveDemo === 'cupro-rag' && <CuproRagDemo />}
+                  {project.interactiveDemo === 'dailo-widget' && (
+                    <DailoWidgetDemo
+                      reducedMotion={reduceMotion}
+                      onPreviewVideo={setPreviewModal}
+                    />
+                  )}
+                  {project.interactiveDemo === 'shiguang-journal' && (
+                    <ShiguangJournalDemo
+                      reducedMotion={reduceMotion}
+                      onPreviewVideo={setPreviewModal}
+                    />
+                  )}
+                  {project.interactiveDemo === 'stomplike-canvas' && (
+                    <StomplikeCanvasDemo reducedMotion={reduceMotion} />
+                  )}
+                  {project.interactiveDemo === 'feishu-slash' && <FeishuSlashDemo />}
                 </div>
-                <h4>{project.title}</h4>
-                <p className="craft-subtitle">{project.subtitle}</p>
-                <p className="craft-description">{project.description}</p>
-                <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
+
+                <div className="craft-poster-body">
+                  <div className="craft-caption-head">
+                    <div>
+                      <span className="craft-status-kicker">{project.statusBadge}</span>
+                      <h3>{project.title}</h3>
+                      <p className="craft-subtitle">{project.subtitle}</p>
+                    </div>
+                  </div>
+
+                  <p className="craft-description">{project.description}</p>
+
+                  <details className="craft-highlights-drawer">
+                    <summary>
+                      <span>工程拆解与关键设计 ({project.highlights.length})</span>
+                    </summary>
+                    <ul className="craft-highlights-list">
+                      {project.highlights.map((highlight) => (
+                        <li key={highlight}>{highlight}</li>
+                      ))}
+                    </ul>
+                  </details>
+
+                  <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
+                </div>
               </article>
             ))}
           </div>
-        </section>
+        )}
+
+        {experiments.length > 0 && (
+          <section className="craft-wip-section" aria-labelledby="experiments-title">
+            <div className="craft-wip-header">
+              <div>
+                <span className="section-eyebrow">LAB // WORK IN PROGRESS &amp; TOOLKITS</span>
+                <h3 id="experiments-title">孵化与实验切片<span>.</span></h3>
+              </div>
+              <span className="craft-wip-note">
+                <Sparkles size={14} aria-hidden="true" /> 探索中的跨端原型、自动化技能集与本站架构
+              </span>
+            </div>
+
+            <div className="craft-wip-grid">
+              {experiments.map((project, idx) => (
+                <article
+                  key={project.id}
+                  id={`project-${project.id}`}
+                  tabIndex={-1}
+                  className="craft-wip-ticket"
+                  data-tape={idx % 3}
+                >
+                  <div className="craft-wip-top">
+                    <span className="craft-wip-num">
+                      LAB · 0{allExperiments.findIndex((p) => p.id === project.id) + 1}
+                    </span>
+                    <span className="craft-domain-stamp">{project.domain}</span>
+                  </div>
+                  <h4>{project.title}</h4>
+                  <p className="craft-subtitle">{project.subtitle}</p>
+                  <p className="craft-description">{project.description}</p>
+                  <ProjectLinks project={project} onOpenSandbox={setPreviewModal} />
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {previewModal && (

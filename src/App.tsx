@@ -6,10 +6,12 @@ import type {
   WorkoutRecord,
 } from './types/space';
 import { OBSIDIAN_SEED_CARDS } from './data/generatedCards';
-import { CURATED_EXTRA_CARDS } from './data/curatedData';
+import { CRAFT_PROJECTS, CURATED_EXTRA_CARDS } from './data/curatedData';
 import { FloatingDock } from './components/FloatingDock';
 import { NotesView } from './components/NotesView';
 import { PosterHome } from './components/PosterHome';
+import { NowBoard } from './components/NowBoard';
+import { Marquee } from './components/ChapterOpener';
 import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
@@ -136,6 +138,27 @@ export const App: React.FC = () => {
     [recentNotes]
   );
   const readIds = useMemo(() => new Set(persisted.readCardIds), [persisted.readCardIds]);
+  const latestNote = useMemo(
+    () => recentNotes.find((card) => card.category !== 'life') ?? recentNotes[0],
+    [recentNotes]
+  );
+  const latestFootprint = useMemo(
+    () => [...persisted.footprints].sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))[0],
+    [persisted.footprints]
+  );
+  const latestWorkout = useMemo(
+    () => [...persisted.workouts].sort((a, b) => b.date.localeCompare(a.date))[0],
+    [persisted.workouts]
+  );
+  const siteCounts = useMemo(
+    () => ({
+      projects: CRAFT_PROJECTS.length,
+      notes: allCards.filter((card) => card.category !== 'life').length,
+      cities: new Set(persisted.footprints.map((fp) => fp.city)).size,
+      workouts: persisted.workouts.length,
+    }),
+    [allCards, persisted.footprints, persisted.workouts]
+  );
 
   const handleSelectCard = useCallback((card: SpaceCard) => {
     setSelectedCardId(card.id);
@@ -339,6 +362,13 @@ export const App: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  const handlePickRandomNote = useCallback(() => {
+    const pool = archivedNotes.filter((card) => card.category !== 'life');
+    const source = pool.length ? pool : archivedNotes;
+    if (!source.length) return;
+    handleSelectCard(source[Math.floor(Math.random() * source.length)]);
+  }, [archivedNotes, handleSelectCard]);
+
   return (
     <div className="site-shell">
       <FloatingDock
@@ -361,6 +391,15 @@ export const App: React.FC = () => {
 
       <main>
         <PosterHome />
+        <NowBoard
+          latestNote={latestNote}
+          latestFootprint={latestFootprint}
+          latestWorkout={latestWorkout}
+          counts={siteCounts}
+          onOpenNote={handleSelectCard}
+          onPickRandomNote={handlePickRandomNote}
+        />
+        <Marquee items={['MAKE', 'BREAK', 'REPEAT', '作品 CRAFT', '笔记 NOTES', '旅行 ATLAS', '总结 ALMANAC']} />
         <CraftView reduceMotion={reduceMotion} />
         <NotesView
           cards={archivedNotes}
@@ -383,39 +422,57 @@ export const App: React.FC = () => {
         />
         <WorkoutLog
           workouts={persisted.workouts}
+          counts={siteCounts}
           onAddWorkout={handleAddWorkout}
           onDeleteWorkout={handleDeleteWorkout}
         />
       </main>
 
+      <Marquee
+        tone="pink"
+        items={['THANKS FOR SCROLLING', '下次见', 'KEEP CONTINUING', '保持好奇']}
+      />
       <footer className="site-footer">
-        <div className="page-width site-footer-inner">
-          <div className="site-footer-brand">
-            <a href="#home" className="site-brand" aria-label="Continuing 首页">
-              CONTINUING.
-            </a>
-            <span className="site-footer-colophon">
-              EDITION 2026 // CRAFT · NOTES · ATLAS · PULSE
-            </span>
-          </div>
-
-          <div className="site-footer-links">
-            <a href="#work">01 作品</a>
-            <a href="#notes">02 笔记</a>
-            <a href="#life">03 旅行</a>
-            <a href="#pulse">04 运动</a>
-            <a href="#home" className="site-footer-top">
-              TOP <ArrowUp size={13} aria-hidden="true" />
-            </a>
+        <div className="page-width site-footer-poster">
+          <div className="site-footer-hero">
+            <p className="site-footer-display" aria-hidden="true">
+              <span>KEEP</span>
+              <span>CONTINUING.</span>
+            </p>
+            <p className="site-footer-lead">
+              还在做、还在写、还在路上。想聊聊项目或一起折腾点什么，GitHub 上见。
+            </p>
             <a
               href="https://github.com/continuing2022"
               target="_blank"
               rel="noreferrer"
               className="site-footer-gh"
             >
-              @continuing2022 <ArrowUpRight size={15} aria-hidden="true" />
+              @continuing2022 <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>
+
+          <nav className="site-footer-index" aria-label="页脚章节导航">
+            <span className="site-footer-label">INDEX // 目录</span>
+            <a href="#work"><b>01</b> 作品 <em>CRAFT</em></a>
+            <a href="#notes"><b>02</b> 笔记 <em>NOTES</em></a>
+            <a href="#life"><b>03</b> 旅行 <em>ATLAS</em></a>
+            <a href="#pulse"><b>04</b> 总结 <em>ALMANAC &amp; PULSE</em></a>
+          </nav>
+        </div>
+
+        <div className="page-width site-footer-inner">
+          <div className="site-footer-brand">
+            <a href="#home" className="site-brand" aria-label="Continuing 首页">
+              CONTINUING.
+            </a>
+            <span className="site-footer-colophon">
+              EDITION 2026 // PRINTED WITH REACT · VITE · LOTS OF COFFEE
+            </span>
+          </div>
+          <a href="#home" className="site-footer-top">
+            BACK TO TOP <ArrowUp size={13} aria-hidden="true" />
+          </a>
         </div>
       </footer>
 

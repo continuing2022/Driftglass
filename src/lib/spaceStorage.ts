@@ -120,7 +120,18 @@ export function parseSpaceSnapshot(raw: string, requireComplete = false): Persis
     const { orientation: _legacyOrientation, ...currentCard } = card;
     Object.defineProperty(cards, id, { value: currentCard, enumerable: true, configurable: true, writable: true });
   }
-  return { customOrEditedCards: cards, deletedCardIds, readCardIds, footprints, workouts, mood };
+  const shouldUpgradeSeedWorkouts =
+    !requireComplete &&
+    workouts.length === 5 &&
+    workouts.every((item) => /^wk-[1-5]$/.test(item.id));
+  return {
+    customOrEditedCards: cards,
+    deletedCardIds,
+    readCardIds,
+    footprints,
+    workouts: shouldUpgradeSeedWorkouts ? INITIAL_WORKOUTS : workouts,
+    mood,
+  };
 }
 
 export function loadSpaceState() {

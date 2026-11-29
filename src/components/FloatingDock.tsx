@@ -12,7 +12,7 @@ const NAV_CHAPTERS = [
   { id: 'work', num: '01', label: '作品' },
   { id: 'notes', num: '02', label: '笔记' },
   { id: 'life', num: '03', label: '旅行' },
-  { id: 'pulse', num: '04', label: '运动' },
+  { id: 'pulse', num: '04', label: '总结' },
 ] as const;
 
 export function FloatingDock({

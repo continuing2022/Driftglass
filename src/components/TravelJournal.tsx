@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, ChevronDown, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  MapPin,
+  Pencil,
+  Plus,
+  Stamp,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { CityFootprint } from '../types/space';
 import { cityKey, countryLabel, footprintCountry, footprintPhotos, footprintProvince, loadTravelGeography } from '../lib/travelGeography';
 import type { MappedFootprint, TravelGeography } from '../lib/travelGeography';
 import { TravelMap } from './TravelMap';
 import { TravelEntryEditor } from './TravelEntryEditor';
+import { ChapterOpener } from './ChapterOpener';
 import './travelJournal.css';
 
 interface TravelJournalProps {
@@ -88,6 +101,7 @@ export function TravelJournal({
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [year, setYear] = useState('');
   const [region, setRegion] = useState('');
+  const [scope, setScope] = useState<'all' | 'domestic' | 'abroad'>('all');
   const [selectedId, setSelectedId] = useState<string>();
   const [focus, setFocus] = useState<{ record: CityFootprint }>();
   const [editor, setEditor] = useState<{ entry?: MappedFootprint }>();
@@ -151,30 +165,30 @@ export function TravelJournal({
   const filtered = useMemo(
     () =>
       allRecords.filter((entry) => {
+        const matchScope =
+          scope === 'all' ||
+          (scope === 'domestic' ? entry.mappedCountry === 'CN' : entry.mappedCountry !== 'CN');
         return (
+          matchScope &&
           (!activeYear || entry.visitedAt.slice(0, 4) === activeYear) &&
           (!activeRegion ||
             entry.mappedCountry === activeRegion ||
             `${entry.mappedCountry}/${entry.mappedProvince}` === activeRegion)
         );
       }),
-    [activeRegion, activeYear, allRecords]
+    [activeRegion, activeYear, allRecords, scope]
   );
   const selected = filtered.find((entry) => entry.id === selectedId) ?? filtered[0];
-  const stats = {
-    cities: new Set(filtered.map(cityKey)).size,
-    provinces: new Set(
-      filtered
-        .filter((item) => item.mappedProvince)
-        .map((item) => `${item.mappedCountry}/${item.mappedProvince}`)
-    ).size,
-    countries: new Set(filtered.map((item) => item.mappedCountry).filter((id) => id !== 'ZZ')).size,
-  };
+  const selectedIndex = selected ? filtered.findIndex((entry) => entry.id === selected.id) : -1;
+  const totalCountries = new Set(
+    allRecords.map((item) => item.mappedCountry).filter((id) => id !== 'ZZ')
+  ).size;
 
   useEffect(() => {
     if (!linkedFootprint) return;
     setYear('');
     setRegion('');
+    setScope('all');
     setSelectedId(linkedFootprint.id);
     const record = footprints.find(({ id }) => id === linkedFootprint.id);
     if (record) setFocus({ record });
@@ -198,9 +212,16 @@ export function TravelJournal({
     onSave(entry);
     setYear('');
     setRegion('');
+    setScope('all');
     setFocus({ record: entry });
     setSelectedId(entry.id);
     setEditor(undefined);
+  }
+
+  function stepCity(delta: number) {
+    if (filtered.length < 2 || selectedIndex < 0) return;
+    const nextIdx = (selectedIndex + delta + filtered.length) % filtered.length;
+    select(filtered[nextIdx].id);
   }
 
   const photos = selected ? footprintPhotos(selected) : [];
@@ -209,13 +230,20 @@ export function TravelJournal({
 
   return (
     <section id="life" ref={sectionRef} className="travel-section" aria-labelledby="travel-title">
-      <div className="page-width content-page">
-        <header className="content-heading travel-header">
-          <div>
-            <div className="section-eyebrow">03 / FIELD ATLAS &amp; POSTCARDS</div>
-            <h2 id="travel-title">旅行足迹<span>.</span></h2>
-            <p>翻开地图册上的城市邮戳，查看走过的街巷、天气与旅途照片。</p>
-          </div>
+      <ChapterOpener
+        num="03"
+        kicker="FIELD ATLAS & POSTCARDS"
+        titleId="travel-title"
+        title="旅行足迹"
+        display={['GO', 'OUTSIDE.']}
+        tone="sand"
+        lead="翻开地图册上的城市邮戳，看看走过的街巷、当天的天气，还有顺手拍下的照片。"
+        stats={[
+          { value: String(new Set(allRecords.map(cityKey)).size).padStart(2, '0'), label: '到访城市' },
+          { value: String(totalCountries).padStart(2, '0'), label: '国家/地区' },
+          { value: allRecords[0]?.city ?? '—', label: '最近邮戳' },
+        ]}
+        actions={
           <button
             className="poster-button poster-button-primary"
             type="button"
@@ -223,24 +251,43 @@ export function TravelJournal({
           >
             <Plus size={18} aria-hidden="true" /> 记录新足迹
           </button>
-        </header>
-
+        }
+      />
+      <div className="page-width content-page">
         <div className="travel-atlas">
           <div className="travel-toolbar">
-            <dl className="travel-stats" aria-label="当前旅行统计" aria-live="polite">
-              <div>
-                <dt>CITIES 城市</dt>
-                <dd>{String(stats.cities).padStart(2, '0')}</dd>
-              </div>
-              <div>
-                <dt>REGIONS 省/州</dt>
-                <dd>{String(stats.provinces).padStart(2, '0')}</dd>
-              </div>
-              <div>
-                <dt>NATIONS 国家/地区</dt>
-                <dd>{String(stats.countries).padStart(2, '0')}</dd>
-              </div>
-            </dl>
+            <div className="travel-scope-tabs" role="group" aria-label="航线范围">
+              {(
+                [
+                  { id: 'all', label: '全部航线', count: allRecords.length },
+                  {
+                    id: 'domestic',
+                    label: '国内城市',
+                    count: allRecords.filter((r) => r.mappedCountry === 'CN').length,
+                  },
+                  {
+                    id: 'abroad',
+                    label: '海外漫游',
+                    count: allRecords.filter((r) => r.mappedCountry !== 'CN').length,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={scope === tab.id}
+                  onClick={() => {
+                    setScope(tab.id);
+                    setRegion('');
+                    setFocus(undefined);
+                  }}
+                  className="travel-scope-btn"
+                >
+                  <span>{tab.label}</span>
+                  <em>{String(tab.count).padStart(2, '0')}</em>
+                </button>
+              ))}
+            </div>
 
             <div className="travel-filters">
               <label>
@@ -320,9 +367,12 @@ export function TravelJournal({
                 className="travel-story"
                 aria-label={`${selected.city}旅行游记`}
               >
+                <div className="travel-airmail-bar" aria-hidden="true" />
                 <div className="travel-story-meta">
                   <span className="travel-postmark">
-                    POSTMARK // <time dateTime={selected.visitedAt}>{selected.visitedAt.replaceAll('-', '.')}</time>
+                    <Stamp size={12} aria-hidden="true" />
+                    <span>PAR AVION · </span>
+                    <time dateTime={selected.visitedAt}>{selected.visitedAt.replaceAll('-', '.')}</time>
                   </span>
                   <div className="travel-story-tools">
                     <button
@@ -362,9 +412,34 @@ export function TravelJournal({
                   <p>{selected.note || '这段旅途还没有写下回忆。'}</p>
                 </div>
 
-                <footer>
-                  <span>{coord(selected.lat, 'N', 'S')} · {coord(selected.lng, 'E', 'W')}</span>
-                  {selected.weather && <span>{selected.weather}</span>}
+                <footer className="travel-story-footer">
+                  <div className="travel-story-coords">
+                    <span>{coord(selected.lat, 'N', 'S')} · {coord(selected.lng, 'E', 'W')}</span>
+                    {selected.weather && <span>{selected.weather}</span>}
+                  </div>
+                  {filtered.length > 1 && (
+                    <div className="travel-story-pager">
+                      <button
+                        type="button"
+                        onClick={() => stepCity(-1)}
+                        className="travel-pager-btn"
+                        aria-label="上一座城市"
+                      >
+                        <ArrowLeft size={13} aria-hidden="true" /> 上一站
+                      </button>
+                      <span>
+                        {selectedIndex + 1}/{filtered.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => stepCity(1)}
+                        className="travel-pager-btn"
+                        aria-label="下一座城市"
+                      >
+                        下一站 <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </footer>
               </article>
             ) : (
@@ -378,6 +453,7 @@ export function TravelJournal({
                     onClick={() => {
                       setYear('');
                       setRegion('');
+                      setScope('all');
                       setFocus(undefined);
                     }}
                   >
@@ -391,11 +467,11 @@ export function TravelJournal({
           {filtered.length > 0 && (
             <div className="travel-film">
               <div className="travel-film-head">
-                <h3>CONTACT SHEET // 旅途底片索引</h3>
-                <span>{filtered.length} STAMPS</span>
+                <h3>POSTCARD RACK // 拍立得明信片索引</h3>
+                <span>点击切换地图坐标 · 共 {filtered.length} 枚邮戳</span>
               </div>
               <ul aria-label="旅行记录">
-                {filtered.map((entry) => {
+                {filtered.map((entry, idx) => {
                   const cover = footprintPhotos(entry)[0];
                   return (
                     <li key={entry.id}>
@@ -403,16 +479,21 @@ export function TravelJournal({
                         type="button"
                         aria-pressed={entry.id === selected?.id}
                         onClick={() => select(entry.id)}
+                        className="travel-polaroid-card"
                       >
-                        {cover ? (
-                          <img src={cover} alt="" loading="lazy" />
-                        ) : (
-                          <span className="travel-film-placeholder">
-                            <MapPin size={16} />
-                          </span>
-                        )}
-                        <span>
+                        <span className="travel-polaroid-thumb">
+                          {cover ? (
+                            <img src={cover} alt="" loading="lazy" />
+                          ) : (
+                            <span className="travel-film-placeholder">
+                              <MapPin size={18} />
+                            </span>
+                          )}
+                          <i>#{String(idx + 1).padStart(2, '0')}</i>
+                        </span>
+                        <span className="travel-polaroid-caption">
                           <strong>{entry.city}</strong>
+                          <small>{entry.vibeTag || entry.weather}</small>
                           <time dateTime={entry.visitedAt}>{entry.visitedAt.replaceAll('-', '.')}</time>
                         </span>
                       </button>
