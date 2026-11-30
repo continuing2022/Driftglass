@@ -33,7 +33,7 @@ npm run preview
    on conflict (email) do update set user_id = excluded.user_id;
    ```
 
-3. 复制 `.env.example` 为 `.env.local`，填写项目 URL 和 publishable key（旧项目可使用 anon key）。GitHub Pages 的构建环境也需要这两项。数据库密码、secret key 和 service role key 应仅留在服务端。
+3. 复制 `.env.example` 为 `.env.local`，填写项目 URL 和 publishable key（旧项目可使用 anon key）。部署到 GitHub Pages 时，在仓库的 **Settings → Secrets and variables → Actions → Variables** 添加 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_PUBLISHABLE_KEY`。数据库密码、secret key 和 service role key 应仅留在服务端。
 4. 重启开发服务，在网站右上角的 **站点设置 → 笔记管理** 登录。点击 **发布预置笔记**，把原有公开笔记和完整正文导入。配置完成后，笔记列表以云端为准，初次迁移完成前公开笔记列表为空。可以先在本地完成导入，再发布已配置的前端。
 5. 有浏览器旧笔记时，使用 **导入当前浏览器笔记** 或 **从备份导入笔记**。已修改的预置笔记会导入为草稿副本，方便核对和继续编辑。重复导入会跳过数据库中已有的 ID。其他设备上的旧笔记可分别导出备份后导入。
 
