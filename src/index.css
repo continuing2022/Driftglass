@@ -2159,6 +2159,26 @@ html { scroll-behavior: smooth; }
   padding-top: 6px;
 }
 
+.notes-drafts {
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.notes-drafts h3 { margin: 0 0 10px; }
+.notes-drafts ul { margin: 0; padding: 0; list-style: none; }
+.notes-drafts ul, .notes-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.notes-drafts li { min-width: 0; max-width: 100%; }
+.notes-drafts button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.notes-admin-body { display: grid; gap: 16px; }
+.notes-admin-body .poster-button { justify-self: start; }
+.note-write-feedback { margin: 0 0 14px; }
+
 /* Zine Markdown Typography */
 .zine-md-root { display: grid; gap: 10px; }
 .zine-md-p {

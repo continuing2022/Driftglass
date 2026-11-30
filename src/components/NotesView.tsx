@@ -20,6 +20,10 @@ import { ChapterOpener } from './ChapterOpener';
 
 interface NotesViewProps {
   cards: SpaceCard[];
+  drafts: SpaceCard[];
+  loading: boolean;
+  loadError: string;
+  onRetry: () => void;
   readIds: Set<string>;
   reduceMotion: boolean;
   modalOpen: boolean;
@@ -28,7 +32,7 @@ interface NotesViewProps {
   searchQuery: string;
   onChangeSearch: (query: string) => void;
   onSelectCard: (card: SpaceCard) => void;
-  onCreateNote: () => void;
+  onCreateNote?: () => void;
 }
 
 const categories = Object.keys(CATEGORY_META) as CardCategory[];
@@ -39,6 +43,10 @@ const FEATURED_ESSAY_IDS = ['cur-arch-1', 'cur-arch-2', 'cur-insp-1'];
 
 export function NotesView({
   cards,
+  drafts,
+  loading,
+  loadError,
+  onRetry,
   readIds,
   reduceMotion,
   modalOpen,
@@ -174,13 +182,11 @@ export function NotesView({
         ]}
         actions={
           <>
-            <button
-              type="button"
-              className="poster-button poster-button-primary"
-              onClick={onCreateNote}
-            >
-              <Plus size={17} aria-hidden="true" /> 新建笔记
-            </button>
+            {onCreateNote && (
+              <button type="button" className="poster-button poster-button-primary" onClick={onCreateNote}>
+                <Plus size={17} aria-hidden="true" /> 新建笔记
+              </button>
+            )}
             <button
               type="button"
               className="poster-button"
@@ -194,6 +200,18 @@ export function NotesView({
       />
 
       <div className="page-width content-page">
+        {drafts.length > 0 && (
+          <section className="notes-drafts" aria-labelledby="notes-drafts-title">
+            <h3 id="notes-drafts-title">私有草稿（{drafts.length}）</h3>
+            <ul>
+              {drafts.map((draft) => (
+                <li key={draft.id}>
+                  <button type="button" className="poster-button" onClick={() => onSelectCard(draft)}>{draft.title}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {showFeaturedSpread && (
           <div className="notes-featured-spread" aria-label="主编精选长文">
             <div className="chapter-subhead">
@@ -358,12 +376,17 @@ export function NotesView({
               </div>
             </div>
 
-            {results.length === 0 && (
+            {loading && <p role="status">正在加载云端笔记…</p>}
+            {loadError && (
               <div className="archive-empty-box">
-                <p>没有找到匹配的笔记条目。</p>
-                <button type="button" className="poster-button" onClick={resetFilters}>
-                  清除筛选条件
-                </button>
+                <p role="alert">{loadError}</p>
+                <button type="button" className="poster-button" onClick={onRetry}>重新加载</button>
+              </div>
+            )}
+            {!loading && !loadError && results.length === 0 && (
+              <div className="archive-empty-box">
+                <p>{cards.length ? '没有找到匹配的笔记条目。' : '还没有公开笔记。'}</p>
+                {cards.length > 0 && <button type="button" className="poster-button" onClick={resetFilters}>清除筛选条件</button>}
               </div>
             )}
 

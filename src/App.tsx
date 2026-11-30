@@ -5,8 +5,7 @@ import type {
   CityFootprint,
   WorkoutRecord,
 } from './types/space';
-import { OBSIDIAN_SEED_CARDS } from './data/generatedCards';
-import { CRAFT_PROJECTS, CURATED_EXTRA_CARDS } from './data/curatedData';
+import { CRAFT_PROJECTS } from './data/curatedData';
 import { FloatingDock } from './components/FloatingDock';
 import { NotesView } from './components/NotesView';
 import { PosterHome } from './components/PosterHome';
@@ -15,6 +14,10 @@ import { Marquee } from './components/ChapterOpener';
 import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
+import { BUILT_IN_CARDS, BUILT_IN_IDS, isLocalLifeCard } from './lib/noteMigration';
+import { useCloudNotes } from './lib/useCloudNotes';
+import type { NoteVisibility } from './lib/cloudNotes';
+import { NotesAdminDialog } from './components/NotesAdminDialog';
 
 import { CraftView } from './components/CraftView';
 import { TravelJournal } from './components/TravelJournal';
@@ -25,9 +28,6 @@ const CardDetailModal = lazy(() =>
     default: CardDetailModal,
   }))
 );
-
-const BUILT_IN_CARDS = [...CURATED_EXTRA_CARDS, ...OBSIDIAN_SEED_CARDS];
-const BUILT_IN_IDS = new Set(BUILT_IN_CARDS.map((card) => card.id));
 
 function readLegacyLink() {
   const [section, encodedId] = window.location.hash.slice(1).split('/');
@@ -56,6 +56,8 @@ export const App: React.FC = () => {
   const [backupMessage, setBackupMessage] = useState('');
   const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion);
   const [linkedFootprint, setLinkedFootprint] = useState<{ id: string }>();
+  const cloud = useCloudNotes();
+  const [adminOpen, setAdminOpen] = useState(false);
 
   useEffect(() => {
     function followLegacyLink() {
@@ -103,26 +105,44 @@ export const App: React.FC = () => {
     const deletedSet = new Set(persisted.deletedCardIds);
     const mergedMap = new Map<string, SpaceCard>();
 
-    for (const c of BUILT_IN_CARDS) {
-      if (!deletedSet.has(c.id)) {
-        mergedMap.set(c.id, c);
+    if (cloud.enabled) {
+      for (const { card, status } of cloud.records.values()) {
+        if (status === 'published') mergedMap.set(card.id, card);
+      }
+    } else {
+      for (const card of BUILT_IN_CARDS) {
+        if (!deletedSet.has(card.id)) mergedMap.set(card.id, card);
       }
     }
     for (const [id, customCard] of Object.entries(persisted.customOrEditedCards)) {
-      if (!deletedSet.has(id)) {
+      if ((!cloud.enabled || isLocalLifeCard(customCard)) && !deletedSet.has(id) &&
+          (!cloud.enabled || !cloud.records.has(id))) {
         mergedMap.set(id, customCard);
       }
     }
     return Array.from(mergedMap.values());
-  }, [persisted.customOrEditedCards, persisted.deletedCardIds]);
+  }, [cloud.enabled, cloud.records, persisted.customOrEditedCards, persisted.deletedCardIds]);
 
   const cardsById = useMemo(() => new Map(allCards.map((card) => [card.id, card])), [allCards]);
-  const selectedCard = selectedCardId ? cardsById.get(selectedCardId) ?? null : null;
-  const modalOpen = Boolean(selectedCard) || isCreateModalOpen;
+  const drafts = useMemo(() => [...cloud.records.values()]
+    .filter((note) => note.status === 'draft')
+    .map((note) => note.card)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [cloud.records]);
+  const ownerCardsById = useMemo(() => {
+    const cards = new Map(cardsById);
+    for (const draft of drafts) cards.set(draft.id, draft);
+    return cards;
+  }, [cardsById, drafts]);
+  const selectedNote = selectedCardId ? cloud.records.get(selectedCardId) : undefined;
+  const selectedCard = selectedNote?.card ?? (selectedCardId ? cardsById.get(selectedCardId) ?? null : null);
+  const canCreateNote = !cloud.enabled || cloud.isOwner;
+  const createModalOpen = isCreateModalOpen && canCreateNote;
+  const modalOpen = Boolean(selectedCard) || createModalOpen;
   const closeModal = useCallback(() => {
     setSelectedCardId(null);
     setIsCreateModalOpen(false);
   }, []);
+  useEffect(closeModal, [cloud.userId, closeModal]);
 
   const recentNotes = useMemo(
     () => [...allCards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -203,12 +223,25 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  const handleTogglePinRecommend = useCallback(
-    (card: KnowledgeCard) => {
-      handleSaveCard({ ...card, pinnedRecommend: !card.pinnedRecommend }, false);
-    },
-    [handleSaveCard]
-  );
+  async function saveNote(card: KnowledgeCard, isNew: boolean, status?: NoteVisibility) {
+    if (!cloud.enabled || (!isNew && !cloud.records.has(card.id))) {
+      handleSaveCard(card, isNew);
+      return;
+    }
+    await cloud.save(card, status ?? selectedNote?.status ?? 'draft', isNew);
+    if (isNew) {
+      setIsCreateModalOpen(false);
+      setSelectedCardId(card.id);
+    }
+  }
+
+  async function deleteNote(id: string) {
+    if (cloud.records.has(id)) {
+      await cloud.remove(id);
+    } else {
+      handleDeleteCard(id);
+    }
+  }
 
   const handleSaveFootprint = useCallback(
     (fp: CityFootprint) => {
@@ -376,6 +409,7 @@ export const App: React.FC = () => {
         onImportData={handleImportData}
         onResetSpace={handleResetSpace}
         onOpenSearch={jumpToSearch}
+        onManageNotes={cloud.enabled ? () => setAdminOpen(true) : undefined}
       />
 
       {(storageError || backupMessage) && (
@@ -403,6 +437,10 @@ export const App: React.FC = () => {
         <CraftView reduceMotion={reduceMotion} />
         <NotesView
           cards={archivedNotes}
+          drafts={drafts}
+          loading={cloud.loading}
+          loadError={cloud.error}
+          onRetry={cloud.retry}
           readIds={readIds}
           modalOpen={modalOpen}
           reduceMotion={reduceMotion}
@@ -411,7 +449,7 @@ export const App: React.FC = () => {
           searchQuery={searchQuery}
           onChangeSearch={setSearchQuery}
           onSelectCard={handleSelectCard}
-          onCreateNote={openCreateNote}
+          onCreateNote={canCreateNote ? openCreateNote : undefined}
         />
         <TravelJournal
           footprints={persisted.footprints}
@@ -476,6 +514,8 @@ export const App: React.FC = () => {
         </div>
       </footer>
 
+      {adminOpen && <NotesAdminDialog cloud={cloud} localSnapshot={persisted} onClose={() => setAdminOpen(false)} />}
+
       {modalOpen && (
         <Suspense
           fallback={
@@ -485,14 +525,18 @@ export const App: React.FC = () => {
           }
         >
           <CardDetailModal
+            key={selectedCard?.id ?? 'create-note'}
             card={selectedCard}
-            isCreateMode={isCreateModalOpen}
-            allCards={cardsById}
+            isCreateMode={createModalOpen}
+            canEdit={!selectedNote || cloud.isOwner}
+            cloudNote={Boolean(selectedNote || (createModalOpen && cloud.enabled))}
+            visibility={selectedNote?.status}
+            allCards={selectedNote?.status === 'draft' ? ownerCardsById : cardsById}
             isRecommended={Boolean(selectedCard?.pinnedRecommend)}
             onClose={closeModal}
-            onSaveCard={handleSaveCard}
-            onDeleteCard={handleDeleteCard}
-            onTogglePinRecommend={handleTogglePinRecommend}
+            onSaveCard={saveNote}
+            onDeleteCard={deleteNote}
+            onTogglePinRecommend={(card) => saveNote({ ...card, pinnedRecommend: !card.pinnedRecommend }, false)}
             onJumpToCard={handleSelectCard}
           />
         </Suspense>
