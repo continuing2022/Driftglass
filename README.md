@@ -16,7 +16,7 @@ npm run build
 npm run preview
 ```
 
-静态站点的产物位于 `dist/`。部署到 GitHub Pages 的仓库子路径时，在构建命令中指定路径，例如 `npm run build -- --base=/PersonWeb/`。
+静态站点的产物位于 `dist/`。在 GitHub 仓库中打开 **Actions → Deploy to GitHub Pages**，选择 `main` 分支并运行工作流即可发布。工作流会根据 Pages 设置指定资源基础路径。本地构建 GitHub Pages 仓库子路径版本时，可运行 `npm run build -- --base=/Driftglass/`。
 
 未配置 Supabase 时，网页编辑和阅读状态保存在当前浏览器。可从站点设置导出或恢复本地 JSON 快照。
 
