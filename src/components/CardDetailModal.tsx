@@ -12,16 +12,20 @@ import type { KnowledgeCard, SpaceCard, CardCategory } from '../types/space';
 import { CATEGORY_META } from '../data/curatedData';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { localDateKey } from '../lib/localDate';
+import { noteError, type NoteVisibility } from '../lib/cloudNotes';
 
 interface CardDetailModalProps {
   card: SpaceCard | null;
   isCreateMode: boolean;
+  canEdit: boolean;
+  cloudNote: boolean;
+  visibility?: NoteVisibility;
   allCards: ReadonlyMap<string, SpaceCard>;
   isRecommended: boolean;
   onClose: () => void;
-  onSaveCard: (card: KnowledgeCard, isNew: boolean) => void;
-  onDeleteCard: (id: string) => void;
-  onTogglePinRecommend: (card: KnowledgeCard) => void;
+  onSaveCard: (card: KnowledgeCard, isNew: boolean, visibility?: NoteVisibility) => Promise<void>;
+  onDeleteCard: (id: string) => Promise<void>;
+  onTogglePinRecommend: (card: KnowledgeCard) => Promise<void>;
   onJumpToCard: (card: SpaceCard) => void;
 }
 
@@ -35,9 +39,26 @@ const CATEGORIES: CardCategory[] = [
   'life',
 ];
 
+function createNotePlacement() {
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 80 + Math.random() * 260;
+  return {
+    id: `usr-${crypto.randomUUID()}`,
+    depth: 1 as const,
+    x: Math.round(Math.cos(angle) * distance),
+    y: Math.round(Math.sin(angle) * distance),
+    relatedIds: [],
+    source: 'user' as const,
+    pinnedRecommend: true,
+  };
+}
+
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   card,
   isCreateMode,
+  canEdit,
+  cloudNote,
+  visibility,
   allCards,
   isRecommended,
   onClose,
@@ -48,6 +69,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const newNotePlacement = useRef<ReturnType<typeof createNotePlacement>>(undefined);
   const [obsidianBodies, setObsidianBodies] = useState<Readonly<Record<string, string>> | null>(null);
   const [bodyLoadError, setBodyLoadError] = useState(false);
   const needsBody = card !== null && card.content === undefined;
@@ -57,6 +79,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       ? obsidianBodies[card.id]
       : undefined);
   const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [writeError, setWriteError] = useState('');
+  const [nextVisibility, setNextVisibility] = useState<NoteVisibility>(visibility ?? 'draft');
 
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
@@ -118,9 +143,24 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [card?.id]);
 
+  async function runWrite(write: () => Promise<void>, fallback: string) {
+    if (busy) return;
+    setBusy(true);
+    setWriteError('');
+    try {
+      await write();
+    } catch (error) {
+      setWriteError(noteError(error, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || busy || !canEdit) return;
+    if (cloudNote && visibility === 'published' && nextVisibility === 'draft' &&
+        !window.confirm('转为草稿后，访客将无法继续查看这篇笔记。确定撤回吗？')) return;
 
     const cleanTags = [
       ...new Set(
@@ -139,38 +179,22 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         .trim()
         .slice(0, 84);
 
-    if (isCreateMode || !card) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 80 + Math.random() * 260;
-      const newCard: KnowledgeCard = {
-        id: `usr-${crypto.randomUUID()}`,
-        title: title.trim(),
-        summary: autoSummary,
-        content: content.trim(),
-        category,
-        depth: 1,
-        x: Math.round(Math.cos(angle) * dist),
-        y: Math.round(Math.sin(angle) * dist),
-        tags: cleanTags.length ? cleanTags : [CATEGORY_META[category].shortLabel],
-        relatedIds: [],
-        updatedAt: localDateKey(),
-        source: 'user',
-        pinnedRecommend: true,
-      };
-      onSaveCard(newCard, true);
-    } else {
-      const updated: KnowledgeCard = {
-        ...card,
-        title: title.trim(),
-        summary: autoSummary,
-        content: content.trim(),
-        category,
-        tags: cleanTags.length ? cleanTags : card.tags,
-        updatedAt: localDateKey(),
-      };
-      onSaveCard(updated, false);
-      setEditing(false);
-    }
+    const previousCard = isCreateMode ? null : card;
+    const base = previousCard ?? (newNotePlacement.current ??= createNotePlacement());
+    const isNew = previousCard === null;
+    const updated: KnowledgeCard = {
+      ...base,
+      title: title.trim(),
+      summary: autoSummary,
+      content: content.trim(),
+      category,
+      tags: cleanTags.length ? cleanTags : previousCard?.tags ?? [CATEGORY_META[category].shortLabel],
+      updatedAt: localDateKey(),
+    };
+    void runWrite(async () => {
+      await onSaveCard(updated, isNew, cloudNote ? nextVisibility : undefined);
+      if (!isNew) setEditing(false);
+    }, '保存笔记失败。编辑内容已保留，请稍后重试。');
   };
 
   const relatedCards = card
@@ -185,10 +209,10 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       aria-label={isCreateMode ? '新建笔记' : card?.title}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!busy) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!busy && event.target === event.currentTarget) onClose();
       }}
       className="note-dialog-shell"
     >
@@ -207,6 +231,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 {card.source === 'obsidian' && (
                   <span className="note-source-stamp">OBSIDIAN</span>
                 )}
+                {visibility === 'draft' && <span className="note-source-stamp">私有草稿</span>}
               </>
             ) : (
               <span className="note-dialog-mode-title">
@@ -216,14 +241,16 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           </div>
 
           <div className="note-dialog-actions">
-            {card && !editing && (
+            {card && !editing && canEdit && (
               <>
                 <button
                   type="button"
                   onClick={() => {
-                    if (cardBody !== undefined) onTogglePinRecommend({ ...card, content: cardBody });
+                    if (cardBody !== undefined) {
+                      void runWrite(() => onTogglePinRecommend({ ...card, content: cardBody }), '置顶失败，请稍后重试。');
+                    }
                   }}
-                  disabled={cardBody === undefined}
+                  disabled={busy || cardBody === undefined}
                   aria-pressed={Boolean(card.pinnedRecommend)}
                   className="note-tool-btn"
                   data-active={isRecommended || undefined}
@@ -235,8 +262,12 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setEditing(true)}
-                  disabled={cardBody === undefined}
+                  onClick={() => {
+                    setWriteError('');
+                    setNextVisibility(visibility ?? 'draft');
+                    setEditing(true);
+                  }}
+                  disabled={busy || cardBody === undefined}
                   className="note-tool-btn"
                   title="编辑笔记"
                   aria-label="编辑笔记"
@@ -249,13 +280,16 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   type="button"
                   onClick={() => {
                     if (window.confirm(`确定要删除笔记「${card.title}」吗？`)) {
-                      onDeleteCard(card.id);
-                      onClose();
+                      void runWrite(async () => {
+                        await onDeleteCard(card.id);
+                        onClose();
+                      }, '删除笔记失败，请稍后重试。');
                     }
                   }}
                   className="note-tool-btn note-tool-danger"
                   title="删除笔记"
                   aria-label="删除笔记"
+                  disabled={busy}
                 >
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
@@ -265,6 +299,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              disabled={busy}
               aria-label="关闭笔记"
               className="note-tool-btn note-tool-close"
             >
@@ -275,14 +310,17 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
         {/* Cardstock Body */}
         <div ref={bodyRef} className="note-dialog-body">
+          {writeError && <p role="alert" className="note-write-feedback">{writeError}</p>}
+          {busy && <p role="status" className="note-write-feedback">正在处理…</p>}
           {editing ? (
-            <form onSubmit={handleSubmit} className="zine-form">
+            <form onSubmit={handleSubmit} className="zine-form" aria-busy={busy}>
               <div className="zine-field">
                 <label htmlFor="note-field-0">标题 TITLE</label>
                 <input
                   id="note-field-0"
                   type="text"
                   required
+                  readOnly={busy}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="例如：问题 · 为什么合成事件无法唤起键盘？"
@@ -294,6 +332,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   <label htmlFor="note-field-1">分类 CATEGORY</label>
                   <select
                     id="note-field-1"
+                    disabled={busy}
                     value={category}
                     onChange={(e) => setCategory(e.target.value as CardCategory)}
                   >
@@ -310,6 +349,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   <input
                     id="note-field-4"
                     type="text"
+                    readOnly={busy}
                     value={tagsInput}
                     onChange={(e) => setTagsInput(e.target.value)}
                     placeholder="AI Agent, WebKit, 个人灵感"
@@ -322,6 +362,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 <input
                   id="note-field-2"
                   type="text"
+                  readOnly={busy}
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                   placeholder="简明扼要的核心结论或悬念…"
@@ -333,25 +374,41 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 <textarea
                   id="note-field-3"
                   rows={9}
+                  readOnly={busy}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="在这里写下完整的排查过程、代码片段或灵感…"
                 />
               </div>
 
+              {cloudNote && (
+                <div className="zine-field">
+                  <label htmlFor="note-visibility">可见范围</label>
+                  <select id="note-visibility" value={nextVisibility} disabled={busy}
+                    onChange={(event) => setNextVisibility(event.target.value as NoteVisibility)}>
+                    <option value="draft">私有草稿 · 仅站长可见</option>
+                    <option value="published">公开发布 · 访客可见</option>
+                  </select>
+                </div>
+              )}
+
               <div className="zine-form-actions">
                 {!isCreateMode && (
                   <button
                     type="button"
-                    onClick={() => setEditing(false)}
+                    onClick={() => {
+                      setWriteError('');
+                      setEditing(false);
+                    }}
+                    disabled={busy}
                     className="poster-button"
                   >
                     取消编辑
                   </button>
                 )}
-                <button type="submit" className="poster-button poster-button-primary">
+                <button type="submit" className="poster-button poster-button-primary" disabled={busy}>
                   <Check size={15} aria-hidden="true" />
-                  <span>{isCreateMode ? '收录至笔记库' : '保存修改'}</span>
+                  <span>{cloudNote ? (nextVisibility === 'draft' ? '保存草稿' : '发布笔记') : (isCreateMode ? '收录至笔记库' : '保存修改')}</span>
                 </button>
               </div>
             </form>

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Download, Ellipsis, RotateCcw, Search, Upload } from 'lucide-react';
+import { ArrowUpRight, Download, Ellipsis, FilePenLine, RotateCcw, Search, Upload } from 'lucide-react';
 
 interface FloatingDockProps {
   onExportData: () => void;
   onImportData: (file: File) => void;
   onResetSpace: () => void;
   onOpenSearch: () => void;
+  onManageNotes?: () => void;
 }
 
 const NAV_CHAPTERS = [
@@ -20,6 +21,7 @@ export function FloatingDock({
   onImportData,
   onResetSpace,
   onOpenSearch,
+  onManageNotes,
 }: FloatingDockProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('home');
@@ -150,6 +152,14 @@ export function FloatingDock({
             </button>
             {menuOpen && (
               <div className="settings-panel">
+                {onManageNotes && (
+                  <button type="button" onClick={() => {
+                    setMenuOpen(false);
+                    onManageNotes();
+                  }}>
+                    <FilePenLine size={15} /> 笔记管理
+                  </button>
+                )}
                 <div className="settings-panel-title">SPACE SNAPSHOT</div>
                 <button
                   type="button"
@@ -158,10 +168,10 @@ export function FloatingDock({
                     setMenuOpen(false);
                   }}
                 >
-                  <Download size={15} /> 导出空间备份
+                  <Download size={15} /> {onManageNotes ? '导出本地空间备份' : '导出空间备份'}
                 </button>
                 <button type="button" onClick={() => fileInputRef.current?.click()}>
-                  <Upload size={15} /> 导入备份文件
+                  <Upload size={15} /> {onManageNotes ? '恢复本地空间备份' : '导入备份文件'}
                 </button>
                 <button
                   type="button"
@@ -173,7 +183,7 @@ export function FloatingDock({
                     }
                   }}
                 >
-                  <RotateCcw size={15} /> 恢复初始数据
+                  <RotateCcw size={15} /> {onManageNotes ? '重置本地数据' : '恢复初始数据'}
                 </button>
               </div>
             )}
