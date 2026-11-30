@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Link2, Minus, Move, Pause, Play, Plus, RotateCcw } from 'lucide-react';
+import { Link2, Minus, Move, Pause, Play, Plus, RotateCcw } from 'lucide-react';
 import type { SpaceCard } from '../types/space';
 import { CATEGORY_META } from '../data/curatedData';
 
@@ -14,9 +14,9 @@ interface DriftCanvasProps {
 
 const openingPositions: Record<string, { x: number; y: number; tone: string; angle: number }> = {
   'cur-arch-1': { x: -113, y: -80, tone: 'paper', angle: -6 },
-  'cur-insp-1': { x: 136, y: 63, tone: 'sage', angle: 7 },
+  'cur-insp-1': { x: 136, y: 63, tone: 'warm', angle: 7 },
   'cur-q1': { x: -322, y: -74, tone: 'dark', angle: -10 },
-  'obs-2': { x: -167, y: 135, tone: 'ink', angle: 4 },
+  'obs-2': { x: -167, y: 135, tone: 'paper', angle: 4 },
   'obs-3': { x: 387, y: 122, tone: 'dark', angle: -8 },
 };
 
@@ -42,7 +42,7 @@ function placeCards(cards: SpaceCard[]) {
     }
   }
   slots.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-  const tones = ['paper', 'sage', 'clay', 'ink', 'dark'];
+  const tones = ['paper', 'warm', 'dark'];
   return cards.map((card, index): NodeState => {
     const slot = cards.length < 3 ? { x: (index - (cards.length - 1) / 2) * 299, y: 0 } : slots[index];
     const hash = [...card.id].reduce((value, char) => (Math.imul(31, value) + char.charCodeAt(0)) >>> 0, 0);
@@ -306,7 +306,6 @@ export function DriftCanvas({ cards, reduceMotion, suspended, recommendedIds, re
                   <span className="canvas-note-meta">
                     <span>{CATEGORY_META[card.category].shortLabel}</span>
                     {isRecommended && <span className="canvas-note-recommended" title="推荐笔记" />}
-                    <ArrowUpRight size={15} aria-hidden="true" />
                   </span>
                   <span className="canvas-note-title">{card.title.replace(/^(问题\s*·\s*|📍\s*|⚡\s*)/, '')}</span>
                   <span className="canvas-note-summary">{card.summary}</span>

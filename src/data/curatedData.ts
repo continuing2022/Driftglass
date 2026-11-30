@@ -5,56 +5,35 @@ import type {
 
 export const CATEGORY_META: Record<
   CardCategory,
-  { label: string; shortLabel: string; dotColor: string; badgeTint: string; glowColor: string }
+  { label: string; shortLabel: string }
 > = {
   agent: {
     label: 'AI Agent & RAG',
     shortLabel: 'Agent',
-    dotColor: '#67e8f9',
-    badgeTint: 'rgba(103, 232, 249, 0.16)',
-    glowColor: 'rgba(103, 232, 249, 0.42)',
   },
   frontend: {
     label: '前端内核与渲染',
     shortLabel: '前端',
-    dotColor: '#a5b4fc',
-    badgeTint: 'rgba(165, 180, 252, 0.16)',
-    glowColor: 'rgba(165, 180, 252, 0.4)',
   },
   engineering: {
     label: '实战排障与工程化',
     shortLabel: '实战',
-    dotColor: '#fcd34d',
-    badgeTint: 'rgba(252, 211, 77, 0.15)',
-    glowColor: 'rgba(252, 211, 77, 0.38)',
   },
   architecture: {
     label: '架构与造物切片',
     shortLabel: '造物',
-    dotColor: '#c084fc',
-    badgeTint: 'rgba(192, 132, 252, 0.16)',
-    glowColor: 'rgba(192, 132, 252, 0.4)',
   },
   question: {
     label: '待解之问',
     shortLabel: '问题',
-    dotColor: '#fb7185',
-    badgeTint: 'rgba(251, 113, 133, 0.18)',
-    glowColor: 'rgba(251, 113, 133, 0.45)',
   },
   inspiration: {
     label: '个人灵感与随想',
     shortLabel: '灵感',
-    dotColor: '#5eead4',
-    badgeTint: 'rgba(94, 234, 212, 0.16)',
-    glowColor: 'rgba(94, 234, 212, 0.4)',
   },
   life: {
     label: '足迹与运动脉冲',
     shortLabel: '生活',
-    dotColor: '#fdba74',
-    badgeTint: 'rgba(253, 186, 116, 0.18)',
-    glowColor: 'rgba(253, 186, 116, 0.42)',
   },
 };
 

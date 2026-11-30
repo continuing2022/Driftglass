@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BatteryFull, CalendarDays, Camera, House, Play, Signal, Sparkles } from 'lucide-react';
+import { BatteryFull, CalendarDays, Camera, House, Play, Signal, Sparkles } from 'lucide-react';
 import foodNotePhoto from '../assets/resource/foodnote-sample.jpg';
 import type { CraftScreenshot, MobileCraftProject } from '../types/space';
 
@@ -61,7 +61,6 @@ export function MobileShowcaseStage({ project, reduceMotion, onPreview }: {
   const railRef = useRef<HTMLUListElement>(null);
   const centerRef = useRef<HTMLLIElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [visible, setVisible] = useState(false);
   const [videoMounted, setVideoMounted] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const videoEnabled = videoMounted && !reduceMotion && !videoFailed && Boolean(project.demoVideo);
@@ -70,7 +69,6 @@ export function MobileShowcaseStage({ project, reduceMotion, onPreview }: {
     const rail = railRef.current;
     if (!rail) return;
     const observer = new IntersectionObserver(([entry]) => {
-      setVisible(entry.isIntersecting);
       if (entry.isIntersecting) setVideoMounted(true);
     }, { threshold: 0.14 });
     observer.observe(rail);
@@ -97,38 +95,16 @@ export function MobileShowcaseStage({ project, reduceMotion, onPreview }: {
       const rail = railRef.current;
       const center = centerRef.current;
       if (narrow.matches && rail && center) {
-        rail.scrollTo({ left: center.offsetLeft - (rail.clientWidth - center.clientWidth) / 2, behavior: 'instant' });
+        const railBounds = rail.getBoundingClientRect();
+        const centerBounds = center.getBoundingClientRect();
+        const delta = centerBounds.left + centerBounds.width / 2 - railBounds.left - railBounds.width / 2;
+        rail.scrollBy({ left: delta, behavior: 'instant' });
       }
     };
     positionCenter();
     narrow.addEventListener('change', positionCenter);
     return () => narrow.removeEventListener('change', positionCenter);
   }, []);
-
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!rail || !visible || reduceMotion) return;
-    let frame = 0;
-    function update() {
-      frame = 0;
-      if (!rail) return;
-      const { top, height } = rail.getBoundingClientRect();
-      const offset = (window.innerHeight / 2 - top - height / 2) / window.innerHeight;
-      rail.style.setProperty('--phone-parallax', `${Math.max(-1, Math.min(1, offset * 2)) * 16}px`);
-    }
-    function schedule() {
-      if (!frame) frame = requestAnimationFrame(update);
-    }
-    schedule();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    return () => {
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      cancelAnimationFrame(frame);
-      rail.style.removeProperty('--phone-parallax');
-    };
-  }, [visible, reduceMotion]);
 
   return (
     <div className="mobile-showcase-stage" data-project={project.id} aria-label={`${project.title} 手机画廊`}>
@@ -162,7 +138,7 @@ export function MobileShowcaseStage({ project, reduceMotion, onPreview }: {
                   recording ? `播放${project.title}实机录屏` : `放大查看${screenshot.title}`
                 } onClick={() => onPreview(index)}>
                   <span className="mobile-phone-label">
-                    {recording ? <Play size={12} /> : <ArrowUpRight size={13} />}
+                    {recording && <Play size={12} aria-hidden="true" />}
                     {recording ? '实机录屏' : screenshot.title}
                   </span>
                 </button>
