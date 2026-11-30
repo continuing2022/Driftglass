@@ -6,7 +6,6 @@ import {
   Trash2,
   Link2,
   Check,
-  ArrowUpRight,
 } from 'lucide-react';
 import type { KnowledgeCard, SpaceCard, CardCategory } from '../types/space';
 import { CATEGORY_META } from '../data/curatedData';
@@ -68,7 +67,6 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   onJumpToCard,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const newNotePlacement = useRef<ReturnType<typeof createNotePlacement>>(undefined);
   const [obsidianBodies, setObsidianBodies] = useState<Readonly<Record<string, string>> | null>(null);
   const [bodyLoadError, setBodyLoadError] = useState(false);
@@ -138,10 +136,6 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = 0;
-  }, [card?.id]);
 
   async function runWrite(write: () => Promise<void>, fallback: string) {
     if (busy) return;
@@ -217,12 +211,11 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       className="note-dialog-shell"
     >
       <div className="note-dialog">
-        {/* Risograph Pink Grid Header Bar */}
         <header className="note-dialog-head">
           <div className="note-dialog-meta">
             {card && !editing ? (
               <>
-                <span className="archive-cat-stamp" data-cat={card.category}>
+                <span className="note-category" data-cat={card.category}>
                   {CATEGORY_META[card.category].label}
                 </span>
                 <time className="note-dialog-date" dateTime={card.updatedAt}>
@@ -235,7 +228,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               </>
             ) : (
               <span className="note-dialog-mode-title">
-                {isCreateMode ? 'NEW ISSUE // 新建笔记' : 'EDIT ISSUE // 编辑笔记'}
+                {isCreateMode ? '新建笔记' : '编辑笔记'}
               </span>
             )}
           </div>
@@ -308,14 +301,13 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           </div>
         </header>
 
-        {/* Cardstock Body */}
-        <div ref={bodyRef} className="note-dialog-body">
+        <div className="note-dialog-body">
           {writeError && <p role="alert" className="note-write-feedback">{writeError}</p>}
           {busy && <p role="status" className="note-write-feedback">正在处理…</p>}
           {editing ? (
-            <form onSubmit={handleSubmit} className="zine-form" aria-busy={busy}>
-              <div className="zine-field">
-                <label htmlFor="note-field-0">标题 TITLE</label>
+            <form onSubmit={handleSubmit} className="note-form" aria-busy={busy}>
+              <div className="note-field">
+                <label htmlFor="note-field-0">标题</label>
                 <input
                   id="note-field-0"
                   type="text"
@@ -327,9 +319,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 />
               </div>
 
-              <div className="zine-form-row">
-                <div className="zine-field">
-                  <label htmlFor="note-field-1">分类 CATEGORY</label>
+              <div className="note-form-row">
+                <div className="note-field">
+                  <label htmlFor="note-field-1">分类</label>
                   <select
                     id="note-field-1"
                     disabled={busy}
@@ -344,8 +336,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   </select>
                 </div>
 
-                <div className="zine-field">
-                  <label htmlFor="note-field-4">标签 TAGS（逗号分隔）</label>
+                <div className="note-field">
+                  <label htmlFor="note-field-4">标签（用逗号分隔）</label>
                   <input
                     id="note-field-4"
                     type="text"
@@ -357,8 +349,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 </div>
               </div>
 
-              <div className="zine-field">
-                <label htmlFor="note-field-2">一句话摘要 SUMMARY（留空则自动截取正文）</label>
+              <div className="note-field">
+                <label htmlFor="note-field-2">摘要（留空时从正文提取）</label>
                 <input
                   id="note-field-2"
                   type="text"
@@ -369,8 +361,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 />
               </div>
 
-              <div className="zine-field">
-                <label htmlFor="note-field-3">完整内容 MARKDOWN（支持标题、表格、代码块）</label>
+              <div className="note-field">
+                <label htmlFor="note-field-3">正文（Markdown）</label>
                 <textarea
                   id="note-field-3"
                   rows={9}
@@ -382,7 +374,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               </div>
 
               {cloudNote && (
-                <div className="zine-field">
+                <div className="note-field">
                   <label htmlFor="note-visibility">可见范围</label>
                   <select id="note-visibility" value={nextVisibility} disabled={busy}
                     onChange={(event) => setNextVisibility(event.target.value as NoteVisibility)}>
@@ -392,7 +384,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 </div>
               )}
 
-              <div className="zine-form-actions">
+              <div className="note-form-actions">
                 {!isCreateMode && (
                   <button
                     type="button"
@@ -401,14 +393,14 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                       setEditing(false);
                     }}
                     disabled={busy}
-                    className="poster-button"
+                    className="pill"
                   >
                     取消编辑
                   </button>
                 )}
-                <button type="submit" className="poster-button poster-button-primary" disabled={busy}>
+                <button type="submit" className="pill pill-solid" disabled={busy}>
                   <Check size={15} aria-hidden="true" />
-                  <span>{cloudNote ? (nextVisibility === 'draft' ? '保存草稿' : '发布笔记') : (isCreateMode ? '收录至笔记库' : '保存修改')}</span>
+                  <span>{cloudNote ? (nextVisibility === 'draft' ? '保存草稿' : '发布笔记') : (isCreateMode ? '保存笔记' : '保存修改')}</span>
                 </button>
               </div>
             </form>
@@ -427,7 +419,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
                 {card.meta?.coordinates && (
                   <div className="note-article-coords">
-                    <span>COORDS // {card.meta.coordinates}</span>
+                    <span>{card.meta.coordinates}</span>
                     {card.meta.metric && <span>· {card.meta.metric}</span>}
                   </div>
                 )}
@@ -448,7 +440,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   <aside className="note-related-box" aria-label="关联笔记">
                     <div className="note-related-head">
                       <Link2 size={14} aria-hidden="true" />
-                      <span>双链共鸣条目（点击直接穿梭）</span>
+                      <span>关联笔记</span>
                     </div>
                     <div className="note-related-list">
                       {relatedCards.map((rc) => (
@@ -458,11 +450,10 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                           onClick={() => onJumpToCard(rc)}
                           className="note-related-ticket"
                         >
-                          <span className="archive-cat-stamp" data-cat={rc.category}>
+                          <span className="note-category" data-cat={rc.category}>
                             {CATEGORY_META[rc.category].shortLabel}
                           </span>
                           <strong>{rc.title}</strong>
-                          <ArrowUpRight size={14} aria-hidden="true" />
                         </button>
                       ))}
                     </div>

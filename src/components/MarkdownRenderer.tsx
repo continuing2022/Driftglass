@@ -16,7 +16,7 @@ function renderInline(text: string): React.ReactNode[] {
           href={mdLink[2]}
           target="_blank"
           rel="noreferrer"
-          className="zine-md-link"
+          className="note-md-link"
         >
           {mdLink[1]}
         </a>
@@ -24,14 +24,14 @@ function renderInline(text: string): React.ReactNode[] {
     }
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
       return (
-        <code key={i} className="zine-md-inline-code">
+        <code key={i} className="note-md-inline-code">
           {tok.slice(1, -1)}
         </code>
       );
     }
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
-        <strong key={i} className="zine-md-strong">
+        <strong key={i} className="note-md-strong">
           {tok.slice(2, -2)}
         </strong>
       );
@@ -43,7 +43,7 @@ function renderInline(text: string): React.ReactNode[] {
           href={tok}
           target="_blank"
           rel="noreferrer"
-          className="zine-md-link break-all"
+          className="note-md-link break-all"
         >
           {tok}
         </a>
@@ -77,13 +77,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
       }
       idx++;
       blocks.push(
-        <div key={`code-${idx}`} className="zine-md-codeblock">
-          <div className="zine-md-codehead">
+        <div key={`code-${idx}`} className="note-md-codeblock">
+          <div className="note-md-codehead">
             <span>{lang.toUpperCase()}</span>
             <span className="stage-window-dots" aria-hidden="true">
-              <i data-dot="pink" />
-              <i data-dot="yellow" />
-              <i data-dot="blue" />
+              <i /><i /><i />
             </span>
           </div>
           <pre>
@@ -95,7 +93,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
     }
 
     if (/^---+$/.test(trimmed)) {
-      blocks.push(<hr key={`hr-${idx}`} className="zine-md-hr" />);
+      blocks.push(<hr key={`hr-${idx}`} className="note-md-hr" />);
       idx++;
       continue;
     }
@@ -117,8 +115,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
       if (tableRows.length > 0) {
         const [header, ...body] = tableRows;
         blocks.push(
-          <div key={`tbl-${idx}`} className="zine-md-table-wrap">
-            <table className="zine-md-table">
+          <div key={`tbl-${idx}`} className="note-md-table-wrap">
+            <table className="note-md-table">
               <thead>
                 <tr>
                   {header.map((h, ci) => (
@@ -147,7 +145,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
       const level = headingMatch[1].length;
       const text = headingMatch[2];
       blocks.push(
-        <div key={`h-${idx}`} className={`zine-md-h zine-md-h${level}`}>
+        <div key={`h-${idx}`} className={`note-md-h note-md-h${level}`}>
           {renderInline(text)}
         </div>
       );
@@ -162,7 +160,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
         idx++;
       }
       blocks.push(
-        <blockquote key={`q-${idx}`} className="zine-md-quote">
+        <blockquote key={`q-${idx}`} className="note-md-quote">
           {quoteLines.map((ql, qi) => (
             <p key={qi}>{renderInline(ql)}</p>
           ))}
@@ -178,7 +176,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
         idx++;
       }
       blocks.push(
-        <ul key={`ul-${idx}`} className="zine-md-list">
+        <ul key={`ul-${idx}`} className="note-md-list">
           {items.map((it, ii) => (
             <li key={ii}>{renderInline(it)}</li>
           ))}
@@ -188,12 +186,12 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ markdown }) 
     }
 
     blocks.push(
-      <p key={`p-${idx}`} className="zine-md-p">
+      <p key={`p-${idx}`} className="note-md-p">
         {renderInline(trimmed)}
       </p>
     );
     idx++;
   }
 
-  return <div className="zine-md-root">{blocks}</div>;
+  return <div className="note-md-root">{blocks}</div>;
 };
