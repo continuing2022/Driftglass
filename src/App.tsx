@@ -1,26 +1,41 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
-import type {
-  KnowledgeCard,
-  SpaceCard,
-} from './types/space';
-import { FloatingDock } from './components/FloatingDock';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  lazy,
+  Suspense,
+} from 'react';
+import type { KnowledgeCard, SpaceCard } from './types/space';
 import { NotesView } from './components/NotesView';
-import { Marquee } from './components/ChapterOpener';
 import { resolveProjectAnchor } from './data/projects';
-import { ArrowUp, ArrowUpRight } from 'lucide-react';
+import {
+  CapabilitiesSection,
+  DualitySection,
+  ManifestoSection,
+  OopsWebGLCanvas,
+  StatementSection,
+  StudioHome,
+  readStudioMode,
+  type StudioMode,
+} from './components/StudioHome';
+import { StudioFooter, StudioNavigation } from './components/StudioNavigation';
+import { CustomCursor, EntryExperience, useOopsScrollRuntime } from './components/EntryAndRuntime';
+import type { OopsStageController } from './components/oopsStage';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
 import { BUILT_IN_CARDS, BUILT_IN_IDS, isLegacyTravelNote, isLocalLifeCard } from './lib/noteMigration';
 import { useCloudNotes } from './lib/useCloudNotes';
 import type { NoteVisibility } from './lib/cloudNotes';
 import { NotesAdminDialog } from './components/NotesAdminDialog';
-
 import { CraftView } from './components/CraftView';
 
 const CardDetailModal = lazy(() =>
   import('./components/CardDetailModal').then(({ CardDetailModal }) => ({
     default: CardDetailModal,
-  }))
+  })),
 );
 
 function readLegacyLink() {
@@ -43,24 +58,76 @@ function prefersReducedMotion() {
 }
 
 export const App: React.FC = () => {
+  const [mode, setMode] = useState(readStudioMode);
   const [initialSpace] = useState(loadSpaceState);
   const [persisted, setPersisted] = useState(initialSpace.state);
   const lastSaved = useRef(initialSpace.state);
   const [storageError, setStorageError] = useState(initialSpace.error);
   const [backupMessage, setBackupMessage] = useState('');
+  const [modeToast, setModeToast] = useState('');
+  const toastTimerRef = useRef(0);
+
   const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion);
   const cloud = useCloudNotes();
   const [adminOpen, setAdminOpen] = useState(false);
+
+  // Oops 3D Stage & Scroll Duality state
+  const stageRef = useRef<OopsStageController | null>(null);
+  const [stageReady, setStageReady] = useState(false);
+  const [stageUnavailable, setStageUnavailable] = useState(false);
+  const [gravity, setGravity] = useState(true);
+  const [accidents, setAccidents] = useState(0);
+  const [dualityProgress, setDualityProgress] = useState(0);
+  const [requestedProjectId, setRequestedProjectId] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    window.clearTimeout(toastTimerRef.current);
+    setModeToast(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setModeToast('');
+    }, 2200);
+  }, []);
+
+  const changeMode = useCallback(
+    (next: StudioMode, silent = false) => {
+      setMode((prev) => {
+        if (prev === next) return prev;
+        try {
+          localStorage.setItem('continuing-studio-mode', next);
+        } catch {
+          // Works without storage.
+        }
+        if (!silent) {
+          showToast(next === 'play' ? 'Chaotic mode · 3D 物理与着色器已开启' : 'Minimal mode · 已切换至极简阅读模式');
+        }
+        return next;
+      });
+    },
+    [showToast],
+  );
+
+  useOopsScrollRuntime({
+    mode,
+    reducedMotion: reduceMotion,
+    dualityProgress,
+  });
 
   useEffect(() => {
     function followLegacyLink() {
       const link = readLegacyLink();
       if (link?.section === 'work') {
-        document.getElementById(resolveProjectAnchor(`project-${link.id}`))?.scrollIntoView();
+        const targetId = resolveProjectAnchor(`project-${link.id}`).replace(/^project-/, '');
+        setRequestedProjectId(targetId);
+        document.getElementById('work')?.scrollIntoView();
       } else {
         const anchor = window.location.hash.slice(1);
         const target = resolveProjectAnchor(anchor);
-        if (anchor !== target) document.getElementById(target)?.scrollIntoView();
+        if (target.startsWith('project-')) {
+          setRequestedProjectId(target.replace(/^project-/, ''));
+          document.getElementById('work')?.scrollIntoView();
+        } else if (anchor !== target) {
+          document.getElementById(target)?.scrollIntoView();
+        }
       }
     }
     const initialScroll = requestAnimationFrame(() => {
@@ -68,8 +135,15 @@ export const App: React.FC = () => {
         followLegacyLink();
         return;
       }
-      const target = document.getElementById(resolveProjectAnchor(window.location.hash.slice(1)));
-      target?.scrollIntoView({ behavior: 'instant' });
+      const rawHash = window.location.hash.slice(1);
+      if (!rawHash) return;
+      const target = resolveProjectAnchor(rawHash);
+      if (target.startsWith('project-')) {
+        setRequestedProjectId(target.replace(/^project-/, ''));
+        document.getElementById('work')?.scrollIntoView({ behavior: 'instant' });
+      } else {
+        document.getElementById(target)?.scrollIntoView({ behavior: 'instant' });
+      }
     });
     window.addEventListener('hashchange', followLegacyLink);
     return () => {
@@ -109,22 +183,29 @@ export const App: React.FC = () => {
       }
     }
     for (const [id, customCard] of Object.entries(persisted.customOrEditedCards)) {
-      if ((!cloud.enabled || isLocalLifeCard(customCard)) && !deletedSet.has(id) &&
-          (!cloud.enabled || !cloud.records.has(id))) {
+      if (
+        (!cloud.enabled || isLocalLifeCard(customCard)) &&
+        !deletedSet.has(id) &&
+        (!cloud.enabled || !cloud.records.has(id))
+      ) {
         mergedMap.set(id, customCard);
       }
     }
     const legacyWorkoutCards = new Set(persisted.workouts.map((workout) => `card-${workout.id}`));
-    return Array.from(mergedMap.values()).filter((card) =>
-      !isLegacyTravelNote(card) && !legacyWorkoutCards.has(card.id)
+    return Array.from(mergedMap.values()).filter(
+      (card) => !isLegacyTravelNote(card) && !legacyWorkoutCards.has(card.id),
     );
   }, [cloud.enabled, cloud.records, persisted.customOrEditedCards, persisted.deletedCardIds, persisted.workouts]);
 
   const cardsById = useMemo(() => new Map(allCards.map((card) => [card.id, card])), [allCards]);
-  const drafts = useMemo(() => [...cloud.records.values()]
-    .filter((note) => note.status === 'draft')
-    .map((note) => note.card)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [cloud.records]);
+  const drafts = useMemo(
+    () =>
+      [...cloud.records.values()]
+        .filter((note) => note.status === 'draft')
+        .map((note) => note.card)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [cloud.records],
+  );
   const ownerCardsById = useMemo(() => {
     const cards = new Map(cardsById);
     for (const draft of drafts) cards.set(draft.id, draft);
@@ -143,18 +224,19 @@ export const App: React.FC = () => {
 
   const recentNotes = useMemo(
     () => [...allCards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [allCards]
+    [allCards],
   );
   const archivedNotes = useMemo(
     () =>
       [...recentNotes].sort(
         (a, b) =>
           Number(Boolean(b.pinnedRecommend)) - Number(Boolean(a.pinnedRecommend)) ||
-          Number(Boolean(b.featuredSeed)) - Number(Boolean(a.featuredSeed))
+          Number(Boolean(b.featuredSeed)) - Number(Boolean(a.featuredSeed)),
       ),
-    [recentNotes]
+    [recentNotes],
   );
   const readIds = useMemo(() => new Set(persisted.readCardIds), [persisted.readCardIds]);
+
   const handleSelectCard = useCallback((card: SpaceCard) => {
     setSelectedCardId(card.id);
     setPersisted((prev) =>
@@ -163,9 +245,17 @@ export const App: React.FC = () => {
         : {
             ...prev,
             readCardIds: [...prev.readCardIds, card.id],
-          }
+          },
     );
   }, []);
+
+  const handleRandomNote = useCallback(() => {
+    const editorial = archivedNotes.filter((card) => card.category !== 'life');
+    const pool = editorial.length ? editorial : archivedNotes;
+    if (pool.length) {
+      handleSelectCard(pool[Math.floor(Math.random() * pool.length)]);
+    }
+  }, [archivedNotes, handleSelectCard]);
 
   const handleSaveCard = useCallback((card: KnowledgeCard, isNew: boolean) => {
     setPersisted((prev) => ({
@@ -241,7 +331,7 @@ export const App: React.FC = () => {
         setBackupMessage('导入失败，请选择有效的空间快照 JSON 文件。');
       }
     },
-    [closeModal]
+    [closeModal],
   );
 
   const handleResetSpace = useCallback(() => {
@@ -272,15 +362,41 @@ export const App: React.FC = () => {
     setIsCreateModalOpen(true);
   };
 
+  const handleAccident = useCallback(() => {
+    setAccidents((c) => c + 1);
+  }, []);
+
+  const handleStageReadyChange = useCallback((ready: boolean, unavailable: boolean) => {
+    setStageReady(ready);
+    setStageUnavailable(unavailable);
+    if (ready) setGravity(true);
+  }, []);
+
+  const clearRequestedProject = useCallback(() => setRequestedProjectId(null), []);
+
   return (
-    <div className="site-shell">
-      <FloatingDock
-        onExportData={handleExportData}
-        onImportData={handleImportData}
-        onResetSpace={handleResetSpace}
-        onOpenSearch={jumpToSearch}
-        onManageNotes={cloud.enabled ? () => setAdminOpen(true) : undefined}
+    <div className="studio-shell" data-mode={mode}>
+      <EntryExperience
+        reducedMotion={reduceMotion}
+        onSelectMode={(chosen) => changeMode(chosen, false)}
       />
+
+      <CustomCursor disabled={reduceMotion || modalOpen || adminOpen} />
+
+      <OopsWebGLCanvas
+        active={mode === 'play' && !reduceMotion}
+        gravity={gravity}
+        dualityProgress={dualityProgress}
+        stageRef={stageRef}
+        onAccident={handleAccident}
+        onReadyChange={handleStageReadyChange}
+      />
+
+      <StudioNavigation mode={mode} onMode={(next) => changeMode(next, false)} />
+
+      <div className={`toast ${modeToast ? 'is-on' : ''}`} role="status" aria-live="polite">
+        {modeToast}
+      </div>
 
       {(storageError || backupMessage) && (
         <div role="status" className="site-toast">
@@ -293,8 +409,42 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <main>
-        <CraftView reduceMotion={reduceMotion} />
+      <main id="main" tabIndex={-1}>
+        <StudioHome
+          mode={mode}
+          reducedMotion={reduceMotion}
+          stageReady={stageReady}
+          stageUnavailable={stageUnavailable}
+          gravity={gravity}
+          accidents={accidents}
+          onToggleGravity={() => setGravity((g) => !g)}
+          onTidyUp={() => {
+            stageRef.current?.tidyUp();
+            showToast('Tidied up · 立体字母已整理归位');
+          }}
+          onDropPiece={() => stageRef.current?.addAccidentPiece()}
+        />
+
+        <ManifestoSection />
+
+        <DualitySection
+          mode={mode}
+          reducedMotion={reduceMotion}
+          stageReady={stageReady}
+          progress={dualityProgress}
+          onProgress={setDualityProgress}
+          onMode={(next) => changeMode(next, false)}
+        />
+
+        <CraftView
+          mode={mode}
+          reduceMotion={reduceMotion}
+          requestedProjectId={requestedProjectId}
+          onClearRequestedProject={clearRequestedProject}
+        />
+
+        <CapabilitiesSection onOpenProject={(id) => setRequestedProjectId(id)} />
+
         <NotesView
           cards={archivedNotes}
           drafts={drafts}
@@ -311,55 +461,23 @@ export const App: React.FC = () => {
           onSelectCard={handleSelectCard}
           onCreateNote={canCreateNote ? openCreateNote : undefined}
         />
+
+        <StatementSection />
+
+        <StudioFooter
+          accidents={accidents}
+          mode={mode}
+          onRandomNote={handleRandomNote}
+          onExport={handleExportData}
+          onImport={handleImportData}
+          onReset={handleResetSpace}
+          onManage={cloud.enabled ? () => setAdminOpen(true) : undefined}
+        />
       </main>
 
-      <Marquee
-        tone="pink"
-        items={['THANKS FOR SCROLLING', '下次见', 'KEEP CONTINUING', '保持好奇']}
-      />
-      <footer className="site-footer">
-        <div className="page-width site-footer-poster">
-          <div className="site-footer-hero">
-            <p className="site-footer-display" aria-hidden="true">
-              <span>KEEP</span>
-              <span>CONTINUING.</span>
-            </p>
-            <p className="site-footer-lead">
-              还在做，也还在写。想聊聊项目或一起做点什么，GitHub 上见。
-            </p>
-            <a
-              href="https://github.com/continuing2022"
-              target="_blank"
-              rel="noreferrer"
-              className="site-footer-gh"
-            >
-              @continuing2022 <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-          </div>
-
-          <nav className="site-footer-index" aria-label="页脚章节导航">
-            <span className="site-footer-label">INDEX // 目录</span>
-            <a href="#work"><b>01</b> 作品 <em>CRAFT</em></a>
-            <a href="#notes"><b>02</b> 笔记 <em>NOTES</em></a>
-          </nav>
-        </div>
-
-        <div className="page-width site-footer-inner">
-          <div className="site-footer-brand">
-            <a href="#home" className="site-brand" aria-label="Continuing 首页">
-              CONTINUING.
-            </a>
-            <span className="site-footer-colophon">
-              EDITION 2026 // PRINTED WITH REACT · VITE · LOTS OF COFFEE
-            </span>
-          </div>
-          <a href="#home" className="site-footer-top">
-            BACK TO TOP <ArrowUp size={13} aria-hidden="true" />
-          </a>
-        </div>
-      </footer>
-
-      {adminOpen && <NotesAdminDialog cloud={cloud} localSnapshot={persisted} onClose={() => setAdminOpen(false)} />}
+      {adminOpen && (
+        <NotesAdminDialog cloud={cloud} localSnapshot={persisted} onClose={() => setAdminOpen(false)} />
+      )}
 
       {modalOpen && (
         <Suspense
@@ -381,7 +499,9 @@ export const App: React.FC = () => {
             onClose={closeModal}
             onSaveCard={saveNote}
             onDeleteCard={deleteNote}
-            onTogglePinRecommend={(card) => saveNote({ ...card, pinnedRecommend: !card.pinnedRecommend }, false)}
+            onTogglePinRecommend={(card) =>
+              saveNote({ ...card, pinnedRecommend: !card.pinnedRecommend }, false)
+            }
             onJumpToCard={handleSelectCard}
           />
         </Suspense>

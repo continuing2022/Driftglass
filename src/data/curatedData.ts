@@ -5,56 +5,35 @@ import type {
 
 export const CATEGORY_META: Record<
   CardCategory,
-  { label: string; shortLabel: string; dotColor: string; badgeTint: string; glowColor: string }
+  { label: string; shortLabel: string }
 > = {
   agent: {
     label: 'AI Agent & RAG',
     shortLabel: 'Agent',
-    dotColor: '#67e8f9',
-    badgeTint: 'rgba(103, 232, 249, 0.16)',
-    glowColor: 'rgba(103, 232, 249, 0.42)',
   },
   frontend: {
     label: '前端内核与渲染',
     shortLabel: '前端',
-    dotColor: '#a5b4fc',
-    badgeTint: 'rgba(165, 180, 252, 0.16)',
-    glowColor: 'rgba(165, 180, 252, 0.4)',
   },
   engineering: {
     label: '实战排障与工程化',
     shortLabel: '实战',
-    dotColor: '#fcd34d',
-    badgeTint: 'rgba(252, 211, 77, 0.15)',
-    glowColor: 'rgba(252, 211, 77, 0.38)',
   },
   architecture: {
     label: '架构与造物切片',
     shortLabel: '造物',
-    dotColor: '#c084fc',
-    badgeTint: 'rgba(192, 132, 252, 0.16)',
-    glowColor: 'rgba(192, 132, 252, 0.4)',
   },
   question: {
     label: '待解之问',
     shortLabel: '问题',
-    dotColor: '#fb7185',
-    badgeTint: 'rgba(251, 113, 133, 0.18)',
-    glowColor: 'rgba(251, 113, 133, 0.45)',
   },
   inspiration: {
     label: '个人灵感与随想',
     shortLabel: '灵感',
-    dotColor: '#5eead4',
-    badgeTint: 'rgba(94, 234, 212, 0.16)',
-    glowColor: 'rgba(94, 234, 212, 0.4)',
   },
   life: {
     label: '足迹与运动脉冲',
     shortLabel: '生活',
-    dotColor: '#fdba74',
-    badgeTint: 'rgba(253, 186, 116, 0.18)',
-    glowColor: 'rgba(253, 186, 116, 0.42)',
   },
 };
 
@@ -200,9 +179,11 @@ Foliora 用 **Vue 3** 渲染多模型对话，用 **Express** 编排模型与账
 
 《跃迁王国 · 星辉闯关》（**Stomplike**）没有依赖外部图片包与音频文件：
 
-1. **程序化像素与粒子**：角色动作帧、青苔菌谷与水晶工坊地形、遗物特效全部由 Canvas 2D 绘制原语生成。
+1. **程序化像素与粒子**：六位旅人的动作帧、青苔菌谷与水晶工坊等三座领地的机关地形、流派遗物特效均由 Canvas 2D 绘制原语实时渲染。
 2. **Web Audio 合成音效**：跳跃、踩踏连击、砖块碎裂与星币拾取均由振荡器包络实时合成。
-3. **自动化关卡可解性验证（\`check:levels\`）**：用固定种子批量生成 30 张带精英词条的地图，跑固定步长碰撞寻路模拟，确保每张随机地图从起点到旗杆在物理上 100% 可跳跃抵达。`,
+3. **自动化关卡可解性验证（\`check:levels\`）**：用固定种子批量生成 30 张带精英词条的地图，跑固定步长碰撞寻路模拟，确保每张随机地图从起点到旗杆在物理上 100% 可跳跃抵达。
+
+完整版已上线：[前往在线试玩《跃迁王国：星辉闯关》 →](https://continuing2022.github.io/Stomplike/)`,
     category: 'architecture',
     depth: 0,
     x: 280,

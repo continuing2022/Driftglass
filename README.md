@@ -1,10 +1,10 @@
 # Continuing · 笔记与作品
 
-Continuing 的个人站点，使用 React、TypeScript、Vite 和 Tailwind CSS。作品区的应用预览在浏览器中运行。
+Continuing 的个人站点，使用 React、TypeScript、Vite 和 Three.js。作品区的应用预览在浏览器中运行。
 
-- **首页** 介绍 Continuing 的开发方向，可直接体验 Foliora、FoodNote 和 Stomplike。
+- **首页** 可在互动与简洁模式间切换。互动模式可以拖拽立体字、投放物件和切换重力。简洁模式用点阵呈现同一字样。
 - **笔记** 支持分类筛选，按标题、摘要或标签搜索，打开关联笔记，以及新增、编辑和置顶。
-- **作品** 收录 Foliora、FoodNote、Stomplike、Feishu Lite Blocks、Dailo 和 Engineering Agent Skills。
+- **作品** 收录 Foliora、FoodNote、Stomplike、Feishu Lite Blocks、Dailo 和 Engineering Agent Skills。打开作品详情即可查看演示、实现说明和源码。
 
 ## 本地运行
 
@@ -19,7 +19,7 @@ npm run preview
 
 ## 接入 Web 作品实站
 
-在 `.env.local` 中为 Foliora 设置 `VITE_FOLIORA_DEMO_URL`，为 Stomplike 设置 `VITE_STOMPLIKE_DEMO_URL`。使用 GitHub Pages 发布作品集时，在 GitHub Actions Variables 配置同名变量，然后运行部署工作流。生产地址使用 HTTPS。变量留空时，访客会打开可点击的站内演示。
+在 `.env.local` 中为 Foliora 设置 `VITE_FOLIORA_DEMO_URL`；Stomplike 默认指向已部署的 `https://continuing2022.github.io/Stomplike/`，也可通过 `VITE_STOMPLIKE_DEMO_URL` 覆盖。使用 GitHub Pages 发布作品集时，可在 GitHub Actions Variables 配置同名变量，然后运行部署工作流。生产地址使用 HTTPS。变量留空时，未配置实站的作品会打开可点击的站内演示。
 
 项目服务器在 `Content-Security-Policy` 的 `frame-ancestors` 中允许作品集的 origin，并检查响应里的 `X-Frame-Options` 是否会阻止嵌入。Foliora 的地址宜指向公开的访客演示页，访客可以直接点开示例问答。Web 舞台也提供新窗口入口。
 
@@ -27,7 +27,7 @@ npm run preview
 
 ## 替换作品素材
 
-在 `src/data/projects.ts` 更新移动作品的 `demoVideo` 和 `screenshots`。数组第 3 项是主机位，其余四项依次位于两侧。FoodNote 的录屏和日历、每日回顾截图位于 `src/assets/resource/`。拿到四餐记录或风格插画的素材后，将图片放在同一目录并导入，再用 `{ title, src, alt }` 替换对应的 `mock` 配置。Dailo 的实机截图来自 `public/shots/dailo/`。Web 作品可在同一份配置里设置 `coverImage`，用于未部署或无法嵌入时的预览。
+在 `src/data/projects.ts` 更新移动作品的 `demoVideo` 和 `screenshots`。数组第 3 项用于作品封面和录屏预览，所有五项都在作品详情的画廊里。FoodNote 的录屏和日历、每日回顾截图位于 `src/assets/resource/`。拿到四餐记录或风格插画的素材后，将图片放在同一目录并导入，再用 `{ title, src, alt }` 替换对应的 `mock` 配置。Dailo 的实机截图来自 `public/shots/dailo/`。Web 作品可在同一份配置里设置 `coverImage`，用于未部署或无法嵌入时的预览。
 
 未配置 Supabase 时，网页编辑和阅读状态保存在当前浏览器。可从站点设置导出或恢复本地 JSON 快照。
 
@@ -45,7 +45,7 @@ npm run preview
    ```
 
 3. 复制 `.env.example` 为 `.env.local`，填写项目 URL 和 publishable key（旧项目可使用 anon key）。部署到 GitHub Pages 时，在仓库的 **Settings → Secrets and variables → Actions → Variables** 添加 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_PUBLISHABLE_KEY`。数据库密码、secret key 和 service role key 应仅留在服务端。
-4. 重启开发服务，在网站右上角的 **站点设置 → 笔记管理** 登录。点击 **发布预置笔记**，把原有公开笔记和完整正文导入。配置完成后，笔记列表以云端为准，初次迁移完成前公开笔记列表为空。可以先在本地完成导入，再发布已配置的前端。
+4. 重启开发服务，在网站页脚的 **站点设置 → 笔记管理** 登录。点击 **发布预置笔记**，把原有公开笔记和完整正文导入。配置完成后，笔记列表以云端为准，初次迁移完成前公开笔记列表为空。可以先在本地完成导入，再发布已配置的前端。
 5. 有浏览器旧笔记时，使用 **导入当前浏览器笔记** 或 **从备份导入笔记**。已修改的预置笔记会导入为草稿副本，方便核对和继续编辑。重复导入会跳过数据库中已有的 ID。其他设备上的旧笔记可分别导出备份后导入。
 
 在笔记区点击 **新建笔记**，用 **可见范围** 选择保存草稿或公开发布。已发布笔记可以转回草稿。云端保存后，换设备登录即可继续编辑。站点设置里的本地备份仍用于浏览器数据。

@@ -5,6 +5,7 @@ import foodNoteRecap from '../assets/resource/foodnote-recap.webp';
 import stomplikeCover from '../assets/resource/stomplike-cover.jpg';
 
 const dailoShot = (name: string) => `${import.meta.env.BASE_URL}shots/dailo/${name}.webp`;
+const DEFAULT_STOMPLIKE_DEMO_URL = 'https://continuing2022.github.io/Stomplike/';
 
 function readIframeUrl(value: string | undefined) {
   if (!value) return;
@@ -71,17 +72,21 @@ export const CRAFT_PROJECTS: CraftProject[] = [
     id: 'stomplike',
     type: 'web',
     title: 'Stomplike · 跃迁王国',
-    subtitle: '用代码生成画面与音效的像素动作游戏',
+    subtitle: '横跨三座失落领地的像素动作肉鸽',
     domain: 'Web · 游戏',
-    description: '在三个像素世界里跳跃闯关、收集遗物。键盘和触屏均可操作。',
+    description: '可选六位旅人与起步流派，跑过青苔菌谷、幽光水晶工坊与云端星辉堡垒，在关卡词条与试炼中收集遗物、点亮星辉天赋。',
     highlights: [
-      '用 Canvas 2D 绘制场景和角色，用 Web Audio 合成动作反馈。',
+      '六位差异化旅人搭配火焰花、陨石重压等流派遗物，结合关卡异常词条、悬赏试炼与局外星辉天赋构成完整肉鸽循环。',
+      '用 Canvas 2D 实时绘制像素角色、地形与粒子，配合 Web Audio 振荡器实时合成跳跃、踩踏连击与技能反馈音效。',
       '批量生成 30 张固定种子地图，用固定步长碰撞模拟验证起点到旗杆的基础跳跃路线。',
     ],
     techStack: ['TypeScript', 'Canvas 2D', 'Web Audio', 'Vite'],
-    repoUrls: [{ label: '查看源码', url: 'https://github.com/continuing2022/Stomplike' }],
-    iframeUrl: readIframeUrl(import.meta.env.VITE_STOMPLIKE_DEMO_URL),
-    coverImage: { src: stomplikeCover, alt: '跃迁王国的菌谷像素场景' },
+    repoUrls: [
+      { label: '在线试玩', url: DEFAULT_STOMPLIKE_DEMO_URL },
+      { label: '查看源码', url: 'https://github.com/continuing2022/Stomplike' },
+    ],
+    iframeUrl: readIframeUrl(import.meta.env.VITE_STOMPLIKE_DEMO_URL) ?? DEFAULT_STOMPLIKE_DEMO_URL,
+    coverImage: { src: stomplikeCover, alt: '跃迁王国：星辉闯关 1-1 青苔菌谷实机闯关画面' },
     experienceLabel: '开始试玩',
   },
   {

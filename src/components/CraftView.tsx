@@ -1,23 +1,25 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Play, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Play, X } from 'lucide-react';
 import { CRAFT_PROJECTS } from '../data/projects';
 import type { CraftProject, CraftScreenshot, MobileCraftProject } from '../types/space';
-import { ChapterOpener } from './ChapterOpener';
 import { MobileScreen, MobileShowcaseStage } from './MobileShowcaseStage';
-import { PosterHome } from './PosterHome';
+import { WorkCover } from './WorkCover';
+import type { StudioMode } from './StudioHome';
 import { StageLoading, WebProjectStage } from './WebProjectStage';
-import './portfolio.css';
-import './projectStages.css';
 
 const CraftDemo = lazy(() => import('./CraftDemos'));
-const FEATURED_PROJECTS = CRAFT_PROJECTS.slice(0, 3);
 
 type Preview =
   | { project: CraftProject; mode: 'experience' | 'browser' | 'local' | 'details' }
   | { project: MobileCraftProject; mode: 'recording' }
   | { project: MobileCraftProject; mode: 'screen'; screenshot: CraftScreenshot };
 
-function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
+function CraftPreviewModal({
+  preview,
+  reduceMotion,
+  onClose,
+  onPreview,
+}: {
   preview: Preview;
   reduceMotion: boolean;
   onClose: () => void;
@@ -46,6 +48,7 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
   }, []);
 
   useEffect(() => {
+    if (dialogRef.current) dialogRef.current.scrollTop = 0;
     closeButtonRef.current?.focus({ preventScroll: true });
   }, [mode]);
 
@@ -66,23 +69,58 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
         <header className="note-dialog-head">
           <div className="note-dialog-meta">
             <span className="note-dialog-mode-title">
-              {details ? '工程细节' : recording ? '实机录屏' : screen ? preview.screenshot.title :
-                web && project.type === 'web' && project.iframeUrl ? '在线体验' : project.id === 'agent-skills' ? '工程案例' : '站内演示'}
+              {details
+                ? '作品详情'
+                : recording
+                  ? '实机录屏'
+                  : screen
+                    ? preview.screenshot.title
+                    : web && project.type === 'web' && project.iframeUrl
+                      ? '在线体验'
+                      : project.id === 'agent-skills'
+                        ? '工程案例'
+                        : '站内演示'}
             </span>
-            <strong className="craft-preview-head-title" id="craft-preview-title">{project.title}</strong>
+            <strong className="craft-preview-head-title" id="craft-preview-title">
+              {project.title}
+            </strong>
           </div>
           <div className="note-dialog-actions craft-preview-actions">
+            {!details && (
+              <button
+                className="note-tool-btn"
+                type="button"
+                onClick={() => onPreview({ project, mode: 'details' })}
+              >
+                作品详情
+              </button>
+            )}
             {project.type === 'mobile' && project.demoVideo && !details && !screen && (
-              <button type="button" className="note-tool-btn" onClick={() => onPreview({ project, mode: recording ? 'local' : 'recording' })}>
+              <button
+                type="button"
+                className="note-tool-btn"
+                onClick={() => onPreview({ project, mode: recording ? 'local' : 'recording' })}
+              >
                 {recording ? '互动演示' : '实机录屏'}
               </button>
             )}
             {project.type === 'web' && project.iframeUrl && mode === 'local' && (
-              <button type="button" className="note-tool-btn" onClick={() => onPreview({ project, mode: 'browser' })}>
+              <button
+                type="button"
+                className="note-tool-btn"
+                onClick={() => onPreview({ project, mode: 'browser' })}
+              >
                 打开实站
               </button>
             )}
-            <button type="button" ref={closeButtonRef} onClick={onClose} aria-label="关闭预览" className="note-tool-btn note-tool-close" autoFocus>
+            <button
+              type="button"
+              ref={closeButtonRef}
+              onClick={onClose}
+              aria-label="关闭预览"
+              className="note-tool-btn note-tool-close"
+              autoFocus
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </div>
@@ -90,9 +128,61 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
 
         <div className="craft-preview-body">
           {details ? (
-            <ul className="project-details-list">
-              {project.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
-            </ul>
+            <div className="project-details">
+              <WorkCover project={project} />
+              <div className="project-detail-copy">
+                <p className="eyebrow">{project.domain}</p>
+                <h3>{project.subtitle}</h3>
+                <p>{project.description}</p>
+                <ul className="project-tech" aria-label="技术栈">
+                  {project.techStack.map((tech) => (
+                    <li key={tech}>{tech}</li>
+                  ))}
+                </ul>
+                <div className="project-links">
+                  <button
+                    className="pill pill-solid"
+                    type="button"
+                    onClick={() => onPreview({ project, mode: 'experience' })}
+                  >
+                    <Play size={15} aria-hidden="true" /> {project.experienceLabel}
+                  </button>
+                  {project.type === 'mobile' && project.demoVideo && (
+                    <button
+                      className="pill"
+                      type="button"
+                      onClick={() => onPreview({ project, mode: 'recording' })}
+                    >
+                      实机录屏
+                    </button>
+                  )}
+                  {project.repoUrls.map(({ label, url }) => (
+                    <a key={url} className="pill" href={url} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  ))}
+                </div>
+                <h4>实现细节</h4>
+                <ul className="project-details-list">
+                  {project.highlights.map((highlight) => (
+                    <li key={highlight}>{highlight}</li>
+                  ))}
+                </ul>
+                {project.type === 'mobile' && (
+                  <MobileShowcaseStage
+                    project={project}
+                    reduceMotion={reduceMotion}
+                    onPreview={(index) =>
+                      onPreview(
+                        index === 2 && project.demoVideo
+                          ? { project, mode: 'recording' }
+                          : { project, mode: 'screen', screenshot: project.screenshots[index] },
+                      )
+                    }
+                  />
+                )}
+              </div>
+            </div>
           ) : web && project.type === 'web' ? (
             <WebProjectStage
               project={project}
@@ -108,7 +198,11 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
                     <video
                       className="mobile-phone-media"
                       src={preview.project.demoVideo}
-                      poster={'src' in preview.project.screenshots[2] ? preview.project.screenshots[2].src : undefined}
+                      poster={
+                        'src' in preview.project.screenshots[2]
+                          ? preview.project.screenshots[2].src
+                          : undefined
+                      }
                       controls
                       autoPlay={!reduceMotion}
                       muted
@@ -116,7 +210,9 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
                       preload="metadata"
                       aria-label={`${project.title} 实机录屏`}
                     />
-                  ) : <MobileScreen screenshot={preview.screenshot} loading="eager" />}
+                  ) : (
+                    <MobileScreen screenshot={preview.screenshot} loading="eager" />
+                  )}
                 </div>
               </div>
             </div>
@@ -131,92 +227,185 @@ function CraftPreviewModal({ preview, reduceMotion, onClose, onPreview }: {
   );
 }
 
-export function CraftView({ reduceMotion }: { reduceMotion: boolean }) {
+export function CraftView({
+  mode,
+  reduceMotion,
+  requestedProjectId,
+  onClearRequestedProject,
+}: {
+  mode: StudioMode;
+  reduceMotion: boolean;
+  requestedProjectId?: string | null;
+  onClearRequestedProject?: () => void;
+}) {
   const [preview, setPreview] = useState<Preview>();
-  const openExperience = (project: CraftProject) => setPreview({ project, mode: 'experience' });
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth > 820);
+  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLElement>(null);
 
-  function openPhone(project: MobileCraftProject, index: number) {
-    if (index === 2 && project.demoVideo) {
-      setPreview({ project, mode: 'recording' });
-    } else {
-      setPreview({ project, mode: 'screen', screenshot: project.screenshots[index] });
+  useEffect(() => {
+    if (!requestedProjectId) return;
+    const found = CRAFT_PROJECTS.find((p) => p.id === requestedProjectId);
+    if (found) {
+      setPreview({ project: found, mode: 'details' });
     }
-  }
+    onClearRequestedProject?.();
+  }, [requestedProjectId, onClearRequestedProject]);
+
+  useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth > 820);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const horizontalSticky = mode === 'play' && !reduceMotion && isDesktop;
+
+  useEffect(() => {
+    const track = trackRef.current;
+    const bar = progressBarRef.current;
+    if (!horizontalSticky) {
+      if (track) {
+        track.style.transform = '';
+        track.style.setProperty('--reel-skew', '0deg');
+      }
+      if (bar) bar.style.transform = 'scaleX(0)';
+      return;
+    }
+
+    let raf = 0;
+    let lastP = 0;
+    let smoothSkew = 0;
+
+    const updateReel = () => {
+      raf = 0;
+      const section = sectionRef.current;
+      const trackEl = trackRef.current;
+      const barEl = progressBarRef.current;
+      if (!section || !trackEl) return;
+
+      const rect = section.getBoundingClientRect();
+      const scrollable = Math.max(1, rect.height - window.innerHeight);
+      const p = Math.max(0, Math.min(1, -rect.top / scrollable));
+      const maxShift = Math.max(0, trackEl.scrollWidth - window.innerWidth + 72);
+      const shiftX = -p * maxShift;
+
+      const deltaP = p - lastP;
+      lastP = p;
+      const targetSkew = Math.max(-2.6, Math.min(2.6, -deltaP * 95));
+      smoothSkew += (targetSkew - smoothSkew) * 0.25;
+
+      trackEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, 0, 0)`;
+      trackEl.style.setProperty('--reel-skew', `${smoothSkew.toFixed(2)}deg`);
+      if (barEl) {
+        barEl.style.transform = `scaleX(${p.toFixed(4)})`;
+      }
+      if (Math.abs(smoothSkew) > 0.08) {
+        smoothSkew *= 0.86;
+        raf = requestAnimationFrame(updateReel);
+      }
+    };
+
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(updateReel);
+    };
+
+    updateReel();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [horizontalSticky]);
 
   return (
-    <>
-      <PosterHome featuredProjects={FEATURED_PROJECTS} onExperience={openExperience} />
-      <section id="work" aria-labelledby="work-title" className="craft-section">
-        <ChapterOpener
-          num="01"
-          kicker="SELECTED WORK"
-          titleId="work-title"
-          title="作品"
-          display={['SHIP', 'IT.']}
-          tone="blue"
-          lead="点开体验，或展开工程细节，看看每个项目解决了什么问题。"
-        />
-        <div className="page-width content-page craft-exhibition-grid">
-          {CRAFT_PROJECTS.map((project) => (
+    <section
+      id="work"
+      ref={sectionRef}
+      className={`reel ${horizontalSticky ? 'reel--sticky tone-ink' : 'reel--grid'} ${mode === 'quiet' ? 'tone-paper' : 'tone-ink'}`}
+      data-tone={mode === 'quiet' ? 'paper' : 'ink'}
+      aria-labelledby="work-title"
+    >
+      {/* Subtle SVG displacement filter for oopsweb.co wavy shader card hover in Chaotic mode */}
+      <svg className="reel__svg-defs" aria-hidden="true" width="0" height="0">
+        <defs>
+          <filter id="oops-card-wave" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="2" seed="7" result="noise" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+      </svg>
+
+      <div className="reel__sticky">
+        <header className="reel__head">
+          <p className="label">(03) Selected work · 代表作品</p>
+          <h2 id="work-title" className="reel__title">
+            亲手做出来的 <em>真家伙.</em>
+          </h2>
+        </header>
+
+        <div
+          className="reel__track"
+          ref={trackRef}
+          style={{ '--reel-skew': '0deg' } as CSSProperties}
+          aria-label="代表作品列表"
+        >
+          {CRAFT_PROJECTS.map((project, index) => (
             <article
               key={project.id}
               id={`project-${project.id}`}
-              tabIndex={-1}
-              aria-labelledby={`project-title-${project.id}`}
-              className="craft-poster-card portfolio-project"
-              data-type={project.type}
+              className="reel__item"
+              aria-labelledby={`work-name-${project.id}`}
             >
-              <div className="project-info">
-                <div className="project-info-copy">
-                  <span className="portfolio-project-domain">{project.domain}</span>
-                  <h3 id={`project-title-${project.id}`}>{project.title}</h3>
-                  <p className="craft-subtitle">{project.subtitle}</p>
-                  <p className="craft-description">{project.description}</p>
+              <button
+                className="reel__frame"
+                type="button"
+                data-cursor="体验"
+                aria-haspopup="dialog"
+                aria-label={`查看 ${project.title} 作品详情与演示`}
+                onClick={() => setPreview({ project, mode: 'details' })}
+              >
+                <div className="reel__cover-inner">
+                  <WorkCover project={project} />
                 </div>
-                <div className="project-info-actions">
-                  <ul className="craft-tech-tags portfolio-tech-tags" aria-label="技术栈">
-                    {project.techStack.map((tech) => <li key={tech}>{tech}</li>)}
-                  </ul>
-                  <div className="project-actions">
-                    <button type="button" aria-haspopup="dialog" className="project-experience" onClick={() => openExperience(project)}>
-                      <Play size={14} aria-hidden="true" /> {project.experienceLabel}
-                    </button>
-                    {project.type === 'mobile' && project.demoVideo && (
-                      <button type="button" aria-haspopup="dialog" onClick={() => setPreview({ project, mode: 'recording' })}>
-                        实机录屏 <ArrowUpRight size={14} aria-hidden="true" />
-                      </button>
-                    )}
-                    <button type="button" aria-haspopup="dialog" onClick={() => setPreview({ project, mode: 'details' })}>
-                      工程细节 <ArrowUpRight size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                  <div className="project-repo-links">
-                    {project.repoUrls.map((repo) => (
-                      <a key={repo.url} href={repo.url} target="_blank" rel="noreferrer">
-                        {repo.label} <ArrowUpRight size={14} aria-hidden="true" />
-                      </a>
-                    ))}
-                  </div>
+                <span className="reel__badge">{project.experienceLabel} →</span>
+              </button>
+              <div className="reel__info">
+                <span className="reel__num">{String(index + 1).padStart(2, '0')}</span>
+                <div className="reel__meta-copy">
+                  <h3 id={`work-name-${project.id}`}>{project.title}</h3>
+                  <p>{project.subtitle}</p>
                 </div>
-              </div>
-
-              <div className="project-stage">
-                {project.type === 'web' ? (
-                  <WebProjectStage
-                    project={project}
-                    onExperience={() => setPreview({ project, mode: 'local' })}
-                    onExpand={() => setPreview({ project, mode: 'browser' })}
-                    onOpenLocal={() => setPreview({ project, mode: 'local' })}
-                  />
-                ) : (
-                  <MobileShowcaseStage project={project} reduceMotion={reduceMotion} onPreview={(index) => openPhone(project, index)} />
-                )}
+                <span className="reel__year">{project.domain}</span>
               </div>
             </article>
           ))}
+
+          <article className="reel__item reel__item--more">
+            <a className="reel__more" href="#notes" data-cursor="阅读">
+              <span className="label">There&apos;s more · 不止于成品</span>
+              <span className="reel__more-title">
+                全部工程手记 <i>→</i>
+              </span>
+            </a>
+          </article>
         </div>
-      </section>
-      {preview && <CraftPreviewModal preview={preview} reduceMotion={reduceMotion} onClose={() => setPreview(undefined)} onPreview={setPreview} />}
-    </>
+
+        <div className="reel__progress" aria-hidden="true">
+          <i ref={progressBarRef} style={{ transform: 'scaleX(0)' }} />
+        </div>
+      </div>
+
+      {preview && (
+        <CraftPreviewModal
+          preview={preview}
+          reduceMotion={reduceMotion}
+          onClose={() => setPreview(undefined)}
+          onPreview={setPreview}
+        />
+      )}
+    </section>
   );
 }

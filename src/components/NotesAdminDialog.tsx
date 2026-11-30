@@ -87,26 +87,26 @@ export function NotesAdminDialog({ cloud, localSnapshot, onClose }: NotesAdminDi
           {cloud.error && <p role="alert">{cloud.error}</p>}
           {cloud.loading && <p role="status">正在连接云端笔记…</p>}
           {cloud.userId === null && !cloud.loading && (
-            <form className="zine-form" onSubmit={signIn}>
-              <div className="zine-field">
+            <form className="note-form" onSubmit={signIn}>
+              <div className="note-field">
                 <label htmlFor="owner-email">站长邮箱</label>
                 <input id="owner-email" name="email" type="email" autoComplete="username" required />
               </div>
-              <div className="zine-field">
+              <div className="note-field">
                 <label htmlFor="owner-password">密码</label>
                 <input id="owner-password" name="password" type="password" autoComplete="current-password" required />
               </div>
-              <div className="zine-form-actions">
-                <button type="submit" className="poster-button poster-button-primary" disabled={busy}>登录</button>
+              <div className="note-form-actions">
+                <button type="submit" className="pill pill-solid" disabled={busy}>登录</button>
               </div>
             </form>
           )}
           {cloud.userId && !cloud.loading && !cloud.isOwner && !cloud.error && <p>当前账号没有站长权限。</p>}
           {cloud.isOwner && (
-            <div className="zine-form">
-              <div className="zine-field">
+            <div className="note-form">
+              <div className="note-field">
                 <p>首次接入时，可将项目内原有的公开笔记导入云端并直接发布。</p>
-                <button type="button" className="poster-button" disabled={busy} onClick={() => {
+                <button type="button" className="pill" disabled={busy} onClick={() => {
                   if (!window.confirm('将项目内原有的公开笔记发布到云端吗？')) return;
                   void run(async () => {
                     const notes = await builtInNotesForImport();
@@ -115,13 +115,13 @@ export function NotesAdminDialog({ cloud, localSnapshot, onClose }: NotesAdminDi
                   }, '导入预置笔记失败，请稍后重试。');
                 }}>发布预置笔记</button>
               </div>
-              <div className="zine-field">
+              <div className="note-field">
                 <p>旧浏览器笔记和备份会导入为私有草稿。</p>
                 <div className="notes-admin-actions">
-                  <button type="button" className="poster-button" disabled={busy} onClick={() => {
+                  <button type="button" className="pill" disabled={busy} onClick={() => {
                     void run(() => importLocal(localSnapshot), '导入旧笔记失败，请稍后重试。');
                   }}>导入当前浏览器笔记</button>
-                  <button type="button" className="poster-button" disabled={busy} onClick={() => fileRef.current?.click()}>从备份导入笔记</button>
+                  <button type="button" className="pill" disabled={busy} onClick={() => fileRef.current?.click()}>从备份导入笔记</button>
                 </div>
                 <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -140,7 +140,7 @@ export function NotesAdminDialog({ cloud, localSnapshot, onClose }: NotesAdminDi
               </div>
             </div>
           )}
-          {cloud.userId && <button type="button" className="poster-button" disabled={busy} onClick={signOut}>退出登录</button>}
+          {cloud.userId && <button type="button" className="pill" disabled={busy} onClick={signOut}>退出登录</button>}
           {busy ? <p role="status">正在处理…</p> : notice && <p role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
         </div>
       </div>

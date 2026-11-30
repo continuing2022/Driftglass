@@ -51,19 +51,26 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
       }
       renderedAt = time;
 
-      ctx.fillStyle = '#22276f';
+      ctx.fillStyle = '#a8dbc6';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#7bb8a6';
+      ctx.fillRect(0, 68, canvas.width, 38);
+      ctx.fillStyle = '#538e7f';
+      ctx.fillRect(0, 86, canvas.width, 20);
 
-      ctx.fillStyle = 'rgba(197, 205, 255, 0.55)';
-      for (let gx = 14; gx < canvas.width; gx += 24) {
-        for (let gy = 14; gy < canvas.height - 16; gy += 22) {
-          ctx.fillRect(gx, gy, 2, 2);
-        }
+      // Ground tiles (1-1 青苔菌谷)
+      ctx.fillStyle = '#47364c';
+      ctx.fillRect(0, 106, canvas.width, 18);
+      ctx.fillStyle = '#6ec96b';
+      ctx.fillRect(0, 104, canvas.width, 3);
+      ctx.fillStyle = '#342638';
+      for (let tx = 0; tx < canvas.width; tx += 16) {
+        ctx.fillRect(tx, 107, 1, 17);
       }
 
       if (boostRef.current) {
         vy = -5.2;
-        spawnBurst(heroX + 7, heroY + 14, '#fff090');
+        spawnBurst(heroX + 7, heroY + 14, '#f8c555');
         boostRef.current = false;
       }
 
@@ -78,36 +85,47 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
         if (vy > 0 && heroX + 14 > p.x && heroX < p.x + p.w && heroY + 14 >= p.y && heroY + 14 <= p.y + 9) {
           heroY = p.y - 14;
           vy = -4.3;
-          spawnBurst(heroX + 7, p.y, '#f47da6');
+          spawnBurst(heroX + 7, p.y, '#ff8d4d');
         }
       }
-      if (heroY > 100) {
-        heroY = 100;
+      if (heroY > 90) {
+        heroY = 90;
         vy = -4.5;
       }
 
+      // Brick & '?' blocks
       for (const p of platforms) {
-        ctx.fillStyle = '#141747';
-        ctx.fillRect(p.x + 4, p.y + 4, p.w, 10);
-        ctx.fillStyle = '#f785ac';
-        ctx.fillRect(p.x, p.y, p.w, 10);
-        ctx.fillStyle = '#fffbf1';
-        ctx.fillRect(p.x, p.y, p.w, 2);
+        for (let bx = p.x; bx < p.x + p.w - 4; bx += 12) {
+          const isQuestion = ((bx - p.x) / 12) % 2 === 1;
+          ctx.fillStyle = '#2d1f2d';
+          ctx.fillRect(bx + 1, p.y + 1, 11, 10);
+          ctx.fillStyle = isQuestion ? '#f3a847' : '#9c4c44';
+          ctx.fillRect(bx, p.y, 11, 10);
+          ctx.fillStyle = isQuestion ? '#ffe39f' : '#c46c5e';
+          ctx.fillRect(bx + 1, p.y + 1, 9, 2);
+        }
       }
 
-      ctx.fillStyle = '#fffbf1';
-      ctx.fillRect(274, 54, 3, 44);
-      ctx.fillStyle = '#f47da6';
-      ctx.fillRect(261, 54, 13, 9);
+      // Goal flagpole
+      ctx.fillStyle = '#f6f1dc';
+      ctx.fillRect(280, 52, 3, 52);
+      ctx.fillStyle = '#f3a847';
+      ctx.fillRect(267, 54, 13, 9);
 
+      // 工匠·里奥 pixel sprite (red cap + cream face + teal tunic)
       const hx = Math.round(heroX);
       const hy = Math.round(heroY);
-      ctx.fillStyle = '#f785ac';
-      ctx.fillRect(hx + 3, hy + 3, 14, 14);
-      ctx.fillStyle = '#fff090';
-      ctx.fillRect(hx, hy, 14, 14);
+      ctx.fillStyle = '#1f222e';
+      ctx.fillRect(hx + 1, hy + 12, 5, 3);
+      ctx.fillRect(hx + 8, hy + 12, 5, 3);
+      ctx.fillStyle = '#2ca6a4';
+      ctx.fillRect(hx + 2, hy + 8, 10, 5);
+      ctx.fillStyle = '#fbd4a2';
+      ctx.fillRect(hx + 2, hy + 3, 10, 5);
+      ctx.fillStyle = '#e4573d';
+      ctx.fillRect(hx + 1, hy, 12, 4);
       ctx.fillStyle = '#1a1919';
-      ctx.fillRect(hx + (vx > 0 ? 9 : 3), hy + 4, 3, 3);
+      ctx.fillRect(hx + (vx > 0 ? 9 : 3), hy + 4, 2, 3);
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
@@ -157,8 +175,8 @@ function StomplikeCanvasDemo({ reducedMotion }: { reducedMotion: boolean }) {
       aria-label="起跳"
     >
       <span className="stage-stomp-hud">
-        <span className="stage-stomp-tag">像素跳跃演示</span>
-        <span className="stage-stomp-score">起跳 {stompScore} 次</span>
+        <span className="stage-stomp-tag">1-1 青苔菌谷 · 跳跃沙盒</span>
+        <span className="stage-stomp-score">连跳 {stompScore} 次</span>
       </span>
       <canvas
         ref={canvasRef}
@@ -432,10 +450,15 @@ export default function CraftDemo({ id, reducedMotion }: {
     case 'foliora': return <FolioraDemo reducedMotion={reducedMotion} />;
     case 'foodnote': return <FoodNoteDemo />;
     case 'stomplike': return (
-      <div className="project-demo stomp-demo">
-        <h3>试一次像素跳跃</h3>
-        <p className="project-demo-hint">点击舞台或聚焦后按空格起跳。完整游戏上线后会在这里打开。</p>
+      <div className="project-demo stomp-demo stage-window">
+        <h3>跃迁王国：星辉闯关 · 物理沙盒</h3>
+        <p className="project-demo-hint">点击舞台或聚焦后按空格体验二段弹跳。完整三章领地、六位旅人与星辉天赋可点击右上角「打开实站」或在新窗口游玩。</p>
         <StomplikeCanvasDemo reducedMotion={reducedMotion} />
+        <div className="demo-actions">
+          <a className="craft-repo-btn craft-sandbox-btn" href="https://continuing2022.github.io/Stomplike/" target="_blank" rel="noreferrer">
+            新窗口游玩完整版
+          </a>
+        </div>
       </div>
     );
     case 'feishu-blocks': return <FeishuDemo />;

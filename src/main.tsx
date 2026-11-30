@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/figtree/wght.css';
 import './index.css';
-import './chapters.css';
+import './components/overlays.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(
