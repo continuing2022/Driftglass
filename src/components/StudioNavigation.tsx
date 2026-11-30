@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { StudioMode } from './StudioHome';
+import { studioHref, type StudioMode, type StudioPage } from '../lib/studioLocation';
 
 const NAV_SECTIONS = [
   { id: 'home', n: '01', label: '首页' },
@@ -11,44 +11,25 @@ const NAV_SECTIONS = [
 
 export function StudioNavigation({
   mode,
+  page,
   onMode,
+  onNavigate,
 }: {
   mode: StudioMode;
+  page: StudioPage;
   onMode: (mode: StudioMode) => void;
+  onNavigate: (page: StudioPage, hash?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [current, setCurrent] = useState('home');
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('menu-open', open);
+
     return () => {
       document.documentElement.classList.remove('menu-open');
     };
   }, [open]);
-
-  useEffect(() => {
-    let frame = 0;
-    const updateSection = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const line = window.innerHeight * 0.42;
-        const found = NAV_SECTIONS.find(({ id }) => {
-          const rect = document.getElementById(id)?.getBoundingClientRect();
-          return rect && rect.top <= line && rect.bottom > line;
-        });
-        if (found) setCurrent(found.id);
-      });
-    };
-    updateSection();
-    window.addEventListener('scroll', updateSection, { passive: true });
-    window.addEventListener('resize', updateSection);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', updateSection);
-      window.removeEventListener('resize', updateSection);
-    };
-  }, [mode]);
 
   useEffect(() => {
     if (!open) return;
@@ -62,6 +43,19 @@ export function StudioNavigation({
     return () => window.removeEventListener('keydown', onEscape);
   }, [open]);
 
+  function destination(id: (typeof NAV_SECTIONS)[number]['id']) {
+    return id === 'notes' ? { page: 'home' as const, hash: '#notes' } : { page: id, hash: '' };
+  }
+
+  function follow(event: React.MouseEvent<HTMLAnchorElement>, id: (typeof NAV_SECTIONS)[number]['id']) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setOpen(false);
+    const next = destination(id);
+    onNavigate(next.page, next.hash);
+  }
+
+
   return (
     <>
       <a className="skip" href="#main">
@@ -71,9 +65,9 @@ export function StudioNavigation({
       <header className="nav">
         <a
           className="nav__logo"
-          href="#home"
+          href={studioHref('home', mode)}
           aria-label="Continuing 首页"
-          onClick={() => setOpen(false)}
+          onClick={(event) => follow(event, 'home')}
         >
           continuing<span>!</span>
         </a>
@@ -82,9 +76,9 @@ export function StudioNavigation({
           {NAV_SECTIONS.map(({ id, n, label }) => (
             <a
               key={id}
-              href={`#${id}`}
-              aria-current={current === id ? 'page' : undefined}
-              onClick={() => setOpen(false)}
+              href={studioHref(destination(id).page, mode, destination(id).hash)}
+              aria-current={page === id ? 'page' : undefined}
+              onClick={(event) => follow(event, id)}
             >
               <i data-n={n} />
               {label}
@@ -97,14 +91,14 @@ export function StudioNavigation({
             <button
               type="button"
               aria-pressed={mode === 'quiet'}
-              onClick={() => onMode('quiet')}
+              onClick={() => { setOpen(false); onMode('quiet'); }}
             >
               Minimal
             </button>
             <button
               type="button"
               aria-pressed={mode === 'play'}
-              onClick={() => onMode('play')}
+              onClick={() => { setOpen(false); onMode('play'); }}
             >
               Chaotic
             </button>
@@ -125,10 +119,10 @@ export function StudioNavigation({
         </div>
       </header>
 
-      <div id="mobile-menu" className="menu" aria-hidden={!open}>
+      <div id="mobile-menu" className="menu" aria-hidden={!open} inert={!open || undefined}>
         <nav aria-label="移动端导航">
           {NAV_SECTIONS.map(({ id, n, label }) => (
-            <a key={id} href={`#${id}`} onClick={() => setOpen(false)}>
+            <a key={id} href={studioHref(destination(id).page, mode, destination(id).hash)} onClick={(event) => follow(event, id)}>
               <i>{n}</i>
               {label}
             </a>
@@ -144,6 +138,7 @@ export function StudioFooter({
   accidents,
   mode,
   onRandomNote,
+  onContact,
   onExport,
   onImport,
   onReset,
@@ -152,6 +147,7 @@ export function StudioFooter({
   accidents: number;
   mode: StudioMode;
   onRandomNote: () => void;
+  onContact: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onReset: () => void;
@@ -167,7 +163,7 @@ export function StudioFooter({
       data-cta-stage=""
       aria-labelledby="contact-title"
     >
-      <div className="cta__top">
+      <div className="cta__top" data-reveal="">
         <p className="label">(06) Your turn · 轮到你了</p>
         <h2 id="contact-title" className="cta__title">
           一起搞点
@@ -179,12 +175,15 @@ export function StudioFooter({
           <div className="cta__actions">
             <a
               className="btn"
-              href="https://github.com/continuing2022"
-              target="_blank"
-              rel="noreferrer"
-              data-cursor="Go"
+              href={studioHref('contact', mode)}
+              data-cursor="联系"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                onContact();
+              }}
             >
-              去 GitHub 找我 <i>→</i>
+              聊聊你的项目 <i>→</i>
             </a>
             <button
               type="button"
@@ -232,7 +231,7 @@ export function StudioFooter({
             <a href="https://github.com/continuing2022/FolioraAgent" target="_blank" rel="noreferrer">
               Foliora
             </a>
-            <a href="https://continuing2022.github.io/Stomplike/" target="_blank" rel="noreferrer">
+            <a href="https://github.com/continuing2022/Stomplike" target="_blank" rel="noreferrer">
               Stomplike
             </a>
             <a href="https://github.com/continuing2022/Dailo" target="_blank" rel="noreferrer">

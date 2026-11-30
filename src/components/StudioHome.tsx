@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { OopsStageController } from './oopsStage';
 
-export type StudioMode = 'quiet' | 'play';
-
-export function readStudioMode(): StudioMode {
-  try {
-    const saved = localStorage.getItem('continuing-studio-mode');
-    if (saved === 'quiet' || saved === 'play') return saved;
-  } catch {
-    // Runs cleanly when storage is unavailable.
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'quiet' : 'play';
-}
+import type { StudioMode } from '../lib/studioLocation';
+export type { StudioMode } from '../lib/studioLocation';
 
 function Wordmark({ className }: { className: string }) {
   return (
@@ -28,6 +19,9 @@ function Wordmark({ className }: { className: string }) {
 function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [painted, setPainted] = useState(false);
+  const [energy, setEnergy] = useState(0);
+  const energyRef = useRef(0);
+  energyRef.current = energy;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -38,6 +32,7 @@ function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
 
     const points: { x: number; y: number; dx: number; dy: number; radius: number; red: boolean }[] = [];
     const pointer = { x: -1000, y: -1000 };
+    const burst = { x: 0, y: 0, force: 0 };
     let visible = false;
     let active = true;
     let frame = 0;
@@ -47,23 +42,32 @@ function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
     function draw() {
       frame = 0;
       let moving = false;
+      const energy = energyRef.current;
+      const time = performance.now() * 0.001;
+      burst.force *= 0.89;
       context!.clearRect(0, 0, width, height);
       for (const p of points) {
         const x = p.x - pointer.x;
         const y = p.y - pointer.y;
         const distance = Math.max(1, Math.hypot(x, y));
-        const push = reducedMotion ? 0 : Math.max(0, 68 - distance) * 0.56;
-        const dx = (x / distance) * push - p.dx;
-        const dy = (y / distance) * push - p.dy;
-        p.dx += dx * 0.16;
-        p.dy += dy * 0.16;
+        const push = reducedMotion ? 0 : Math.max(0, 68 + energy * 30 - distance) * (0.56 + energy * 0.14);
+        const fromBurstX = p.x - burst.x;
+        const fromBurstY = p.y - burst.y;
+        const burstDistance = Math.max(4, Math.hypot(fromBurstX, fromBurstY));
+        const blast = burst.force * Math.max(0, 1 - burstDistance / 180);
+        const dx = (x / distance) * push + fromBurstX / burstDistance * blast - p.dx;
+        const dy = (y / distance) * push + fromBurstY / burstDistance * blast - p.dy;
+        p.dx += dx * (0.16 + energy * 0.055);
+        p.dy += dy * (0.16 + energy * 0.055);
         if (Math.abs(dx) + Math.abs(dy) > 0.14) moving = true;
-        context!.fillStyle = p.red ? '#ff3d17' : '#0e0e0e';
+        const jitter = reducedMotion ? 0 : energy * energy * 1.35;
+        context!.fillStyle = p.red ? '#ff3d17' : energy === 2 && p.radius > 1.17 ? '#6d4c9f' : '#0e0e0e';
         context!.beginPath();
-        context!.arc(p.x + p.dx, p.y + p.dy, p.radius, 0, Math.PI * 2);
+        context!.arc(p.x + p.dx + Math.sin(time * 4 + p.x * 0.08) * jitter,
+          p.y + p.dy + Math.cos(time * 3 + p.y * 0.08) * jitter, p.radius, 0, Math.PI * 2);
         context!.fill();
       }
-      if (moving) schedule();
+      if (moving || energy > 0 || burst.force > 0.1) schedule();
     }
 
     function schedule() {
@@ -126,6 +130,16 @@ function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
       schedule();
     };
 
+    function scatter(event: MouseEvent) {
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      burst.x = event.clientX - rect.left;
+      burst.y = event.clientY - rect.top;
+      burst.force = 82 + energyRef.current * 28;
+      schedule();
+    }
+
+    canvas.addEventListener('click', scatter);
     canvas.addEventListener('pointermove', track);
     canvas.addEventListener('pointerleave', clear);
     const observer = new ResizeObserver(resize);
@@ -146,17 +160,28 @@ function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
       observer.disconnect();
       visibility.disconnect();
       cancelAnimationFrame(frame);
+      canvas.removeEventListener('click', scatter);
       canvas.removeEventListener('pointermove', track);
       canvas.removeEventListener('pointerleave', clear);
     };
-  }, [reducedMotion]);
+  }, [energy, reducedMotion]);
 
   return (
+    <>
     <div className="quiet-art" role="img" aria-label="make! 点阵字样" data-painted={painted}>
       <span className="quiet-art__orb" aria-hidden="true" />
       <Wordmark className="quiet-word" />
       <canvas className="particle-word" ref={ref} aria-hidden="true" />
     </div>
+    {!reducedMotion && (
+      <div className="quiet-particle-settings" role="group" aria-label="点阵活动强度">
+        {['Calm', 'Balanced', 'Chaos'].map((label, index) => (
+          <button className="chip" type="button" key={label} aria-pressed={energy === index}
+            onClick={() => setEnergy(index)}>{label}</button>
+        ))}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -176,6 +201,8 @@ export function OopsWebGLCanvas({
   onReadyChange: (ready: boolean, unavailable: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sceneSettings = useRef({ gravity, dualityProgress });
+  sceneSettings.current = { gravity, dualityProgress };
   const callbacksRef = useRef({ onAccident, onReadyChange });
   callbacksRef.current = { onAccident, onReadyChange };
 
@@ -210,6 +237,8 @@ export function OopsWebGLCanvas({
           },
         });
         stageRef.current = controller;
+        controller.setGravity(sceneSettings.current.gravity);
+        controller.setDualityProgress(sceneSettings.current.dualityProgress);
       })
       .catch(() => {
         if (!mounted) return;
@@ -262,7 +291,7 @@ export function StudioHome({
   if (mode === 'quiet') {
     return (
       <section id="home" className="quiet-hero tone-paper" data-tone="paper" aria-labelledby="home-title">
-        <div className="quiet-hero__inner">
+        <div className="quiet-hero__inner quiet-intro">
           <div className="quiet-copy">
             <p className="label">(00) Continuing · Independent Maker</p>
             <h1 id="home-title" tabIndex={-1}>
@@ -480,11 +509,13 @@ export function DualitySection({
   }, [stickyActive, mode, onProgress]);
 
   const p = progress;
-  const calmOpacity = 1 - p * 0.84;
-  const calmScale = 1 - p * 0.14;
-  const chaosOpacity = 0.15 + p * 0.85;
-  const chaosScale = 0.86 + p * 0.14;
-  const chaosRotate = -p * 4.1;
+  const transition = stickyActive ? Math.max(0, Math.min(1, (p - 0.15) / 0.7)) : p;
+  const blend = transition * transition * (3 - 2 * transition);
+  const calmOpacity = 1 - blend * 0.84;
+  const calmScale = 1 - blend * 0.14;
+  const chaosOpacity = 0.15 + blend * 0.85;
+  const chaosScale = 0.86 + blend * 0.14;
+  const chaosRotate = -blend * 4.1;
   const showCssBlob = !stageReady || mode === 'quiet' || reducedMotion;
 
   return (
@@ -535,7 +566,7 @@ export function DualitySection({
             className="duality__word duality__word--chaos"
             style={{
               opacity: chaosOpacity,
-              transform: `rotate(${chaosRotate.toFixed(2)}deg) scale(${chaosScale.toFixed(4)})`,
+              transform: `translateY(${(1 - blend) * 22}px) rotate(${chaosRotate.toFixed(2)}deg) scale(${chaosScale.toFixed(4)})`,
             }}
           >
             Chaos<span>!</span>
@@ -543,14 +574,14 @@ export function DualitySection({
         </div>
 
         <div className="duality__copies">
-          <div className="duality__copy duality__copy--calm" style={{ opacity: 1 - p * 0.7 }}>
+          <div className="duality__copy duality__copy--calm" style={{ opacity: 1 - blend * 0.7 }}>
             <h3>Beautifully minimal · 克制耐读</h3>
             <p>
               干净的网格、考究的字距与零打扰的本机响应。像 Dailo 与 Feishu Blocks，把克制做到极致同样令人惊喜。
             </p>
           </div>
 
-          <div className="duality__copy duality__copy--chaos" style={{ opacity: 0.28 + p * 0.72 }}>
+          <div className="duality__copy duality__copy--chaos" style={{ opacity: 0.28 + blend * 0.72 }}>
             <h3>Wildly interactive · 肆意鲜活</h3>
             <p>
               3D 物理碰撞、实时着色器、SSE 流式编排与程序化游戏。像 Stomplike 与这座实验室，好玩到忍不住动手把玩。
@@ -574,8 +605,16 @@ export function DualitySection({
             role={!stickyActive ? 'slider' : undefined}
             aria-valuemin={!stickyActive ? 0 : undefined}
             aria-valuemax={!stickyActive ? 100 : undefined}
+            aria-label={!stickyActive ? '造物状态强度' : undefined}
             aria-valuenow={!stickyActive ? Math.round(p * 100) : undefined}
             tabIndex={!stickyActive ? 0 : undefined}
+            onKeyDown={(event) => {
+              if (stickyActive) return;
+              const delta = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05 }[event.key];
+              if (delta === undefined) return;
+              event.preventDefault();
+              onProgress(Math.max(0, Math.min(1, p + delta)));
+            }}
             onClick={(e) => {
               if (stickyActive) return;
               const r = e.currentTarget.getBoundingClientRect();

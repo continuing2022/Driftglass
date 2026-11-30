@@ -4,6 +4,7 @@ import { CRAFT_PROJECTS } from '../data/projects';
 import type { CraftProject, CraftScreenshot, MobileCraftProject } from '../types/space';
 import { MobileScreen, MobileShowcaseStage } from './MobileShowcaseStage';
 import { WorkCover } from './WorkCover';
+import { WorkCollection } from './WorkCollection';
 import type { StudioMode } from './StudioHome';
 import { StageLoading, WebProjectStage } from './WebProjectStage';
 
@@ -230,11 +231,13 @@ function CraftPreviewModal({
 export function CraftView({
   mode,
   reduceMotion,
+  standalone = false,
   requestedProjectId,
   onClearRequestedProject,
 }: {
   mode: StudioMode;
   reduceMotion: boolean;
+  standalone?: boolean;
   requestedProjectId?: string | null;
   onClearRequestedProject?: () => void;
 }) {
@@ -259,7 +262,7 @@ export function CraftView({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const horizontalSticky = mode === 'play' && !reduceMotion && isDesktop;
+  const horizontalSticky = !standalone && mode === 'play' && !reduceMotion && isDesktop;
 
   useEffect(() => {
     const track = trackRef.current;
@@ -273,52 +276,86 @@ export function CraftView({
       return;
     }
 
+    if (!track) return;
     let raf = 0;
-    let lastP = 0;
+    let lastShift: number | undefined;
+    let lastTime = 0;
     let smoothSkew = 0;
+    const frames = [...track.querySelectorAll<HTMLElement>('.reel__frame')];
 
-    const updateReel = () => {
+    const updateReel = (now: number) => {
       raf = 0;
       const section = sectionRef.current;
       const trackEl = trackRef.current;
       const barEl = progressBarRef.current;
       if (!section || !trackEl) return;
 
+      const viewport = document.documentElement.clientWidth;
+      const inset = trackEl.offsetLeft;
+      const maxShift = Math.max(0, trackEl.scrollWidth + inset * 2 - viewport);
+      const distance = Math.max(1, maxShift);
+      const previous = section.style.getPropertyValue('--reel-distance');
+      if (previous !== `${distance}px`) section.style.setProperty('--reel-distance', `${distance}px`);
       const rect = section.getBoundingClientRect();
-      const scrollable = Math.max(1, rect.height - window.innerHeight);
-      const p = Math.max(0, Math.min(1, -rect.top / scrollable));
-      const maxShift = Math.max(0, trackEl.scrollWidth - window.innerWidth + 72);
+      const p = Math.max(0, Math.min(1, -rect.top / distance));
       const shiftX = -p * maxShift;
-
-      const deltaP = p - lastP;
-      lastP = p;
-      const targetSkew = Math.max(-2.6, Math.min(2.6, -deltaP * 95));
-      smoothSkew += (targetSkew - smoothSkew) * 0.25;
+      const dt = Math.max(12, now - (lastTime || now));
+      const speed = lastShift === undefined ? 0 : (shiftX - lastShift) / dt;
+      lastShift = shiftX;
+      lastTime = now;
+      const targetSkew = Math.max(-5.2, Math.min(5.2, speed * 2.1));
+      smoothSkew += (targetSkew - smoothSkew) * (1 - Math.exp(-dt / 72));
 
       trackEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, 0, 0)`;
       trackEl.style.setProperty('--reel-skew', `${smoothSkew.toFixed(2)}deg`);
-      if (barEl) {
-        barEl.style.transform = `scaleX(${p.toFixed(4)})`;
+      trackEl.style.setProperty('--reel-fringe', String(Math.min(1, Math.abs(smoothSkew) / 3.8)));
+      if (barEl) barEl.style.transform = `scaleX(${p.toFixed(4)})`;
+
+      for (const frame of frames) {
+        const item = frame.closest<HTMLElement>('.reel__item');
+        if (!item) continue;
+        const center = item.offsetLeft + item.offsetWidth / 2 + inset + shiftX;
+        const offset = Math.max(-1, Math.min(1, (center - viewport / 2) / (viewport * 0.7)));
+        frame.style.setProperty('--edge-y', `${-offset * 24}deg`);
+        frame.style.setProperty('--reel-depth', `${-Math.abs(offset) * 70}px`);
+        frame.style.setProperty('--reel-dim', String(Math.abs(offset) * 0.32));
       }
-      if (Math.abs(smoothSkew) > 0.08) {
-        smoothSkew *= 0.86;
-        raf = requestAnimationFrame(updateReel);
-      }
+      if (Math.abs(smoothSkew) > 0.05) raf = requestAnimationFrame(updateReel);
     };
 
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(updateReel);
     };
 
-    updateReel();
+    updateReel(performance.now());
+    const layoutObserver = new ResizeObserver(schedule);
+    layoutObserver.observe(track);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return () => {
       cancelAnimationFrame(raf);
+      layoutObserver.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
   }, [horizontalSticky]);
+
+  if (standalone) {
+    return (
+      <section id="work" className={`studio-interior studio-work ${mode === 'play' ? 'tone-ink' : 'tone-paper'}`}
+        data-tone={mode === 'play' ? 'ink' : 'paper'} aria-labelledby="work-title">
+        <header className="studio-interior__intro" data-reveal="">
+          <p className="label">Continuing Studio</p>
+          <h1 id="work-title">独立作品</h1>
+          <p>六个从日常问题长出来的工具、应用和实验。</p>
+        </header>
+        <WorkCollection mode={mode} reducedMotion={reduceMotion} onOpen={(project) => setPreview({ project, mode: 'details' })} />
+        {preview && (
+          <CraftPreviewModal preview={preview} reduceMotion={reduceMotion} onClose={() => setPreview(undefined)} onPreview={setPreview} />
+        )}
+      </section>
+    );
+  }
 
   return (
     <section
@@ -328,16 +365,16 @@ export function CraftView({
       data-tone={mode === 'quiet' ? 'paper' : 'ink'}
       aria-labelledby="work-title"
     >
-      {/* Subtle SVG displacement filter for oopsweb.co wavy shader card hover in Chaotic mode */}
-      <svg className="reel__svg-defs" aria-hidden="true" width="0" height="0">
-        <defs>
-          <filter id="oops-card-wave" x="-5%" y="-5%" width="110%" height="110%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="2" seed="7" result="noise" />
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-        </defs>
-      </svg>
-
+      {horizontalSticky && (
+        <svg className="reel__svg-defs" aria-hidden="true" width="0" height="0">
+          <defs>
+            <filter id="oops-card-wave" x="-5%" y="-5%" width="110%" height="110%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="2" seed="7" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+          </defs>
+        </svg>
+      )}
       <div className="reel__sticky">
         <header className="reel__head">
           <p className="label">(03) Selected work · 代表作品</p>
@@ -365,6 +402,34 @@ export function CraftView({
                 data-cursor="体验"
                 aria-haspopup="dialog"
                 aria-label={`查看 ${project.title} 作品详情与演示`}
+                onFocus={(event) => {
+                  if (!horizontalSticky || !event.currentTarget.matches(':focus-visible')) return;
+                  const frame = event.currentTarget;
+                  const bounds = frame.getBoundingClientRect();
+                  const track = trackRef.current;
+                  const section = sectionRef.current;
+                  if (!track || !section || (bounds.left >= 0 && bounds.right <= window.innerWidth)) return;
+                  const item = frame.closest<HTMLElement>('.reel__item');
+                  const range = Number.parseFloat(section.style.getPropertyValue('--reel-distance')) || 0;
+                  if (!item || range <= 0) return;
+                  const centerOffset = track.offsetLeft + item.offsetLeft + item.offsetWidth / 2 - window.innerWidth / 2;
+                  const scrollTop = window.scrollY + section.getBoundingClientRect().top;
+                  window.scrollTo({ top: scrollTop + Math.max(0, Math.min(range, centerOffset)), behavior: 'instant' });
+                }}
+                onPointerMove={(event) => {
+                  if (!horizontalSticky || event.pointerType === 'touch') return;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const x = (event.clientX - rect.left) / rect.width;
+                  const y = (event.clientY - rect.top) / rect.height;
+                  event.currentTarget.style.setProperty('--tilt-x', `${(0.5 - y) * 11}deg`);
+                  event.currentTarget.style.setProperty('--tilt-y', `${(x - 0.5) * 13}deg`);
+                  event.currentTarget.style.setProperty('--light-x', `${x * 100}%`);
+                  event.currentTarget.style.setProperty('--light-y', `${y * 100}%`);
+                }}
+                onPointerLeave={(event) => {
+                  event.currentTarget.style.removeProperty('--tilt-x');
+                  event.currentTarget.style.removeProperty('--tilt-y');
+                }}
                 onClick={() => setPreview({ project, mode: 'details' })}
               >
                 <div className="reel__cover-inner">

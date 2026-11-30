@@ -1,196 +1,236 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { StudioMode } from './StudioHome';
-
-const ENTRY_SESSION_KEY = 'continuing-oops-entry-seen';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import type { StudioMode, StudioPage } from '../lib/studioLocation';
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function mixHex(hexA: [number, number, number], hexB: [number, number, number], t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  const r = Math.round(lerp(hexA[0], hexB[0], clamped));
-  const g = Math.round(lerp(hexA[1], hexB[1], clamped));
-  const b = Math.round(lerp(hexA[2], hexB[2], clamped));
-  return `rgb(${r}, ${g}, ${b})`;
+function rgb(channels: [number, number, number]): string {
+  return `rgb(${channels.map(Math.round).join(', ')})`;
 }
 
 const PAPER_RGB: [number, number, number] = [238, 235, 229]; // #eeebe5
 const INK_RGB: [number, number, number] = [14, 14, 14]; // #0e0e0e
 const RED_RGB: [number, number, number] = [255, 61, 23]; // #ff3d17
 
+const WORDMARK = [...'make!'];
+const CHAOTIC_TITLE = [...'Chaotic!'];
+const CHOOSER_SHAPES = [
+  ['circle', '15%'], ['square', '56%'], ['tri', '26%'],
+  ['ring', '64%'], ['pill', '17%'], ['star', '44%'],
+] as const;
+
+function glyphStyles(index: number, order: readonly number[]): CSSProperties {
+  return {
+    '--i': index,
+    '--fall-order': order[index],
+    '--fall-angle': `${[-28, 37, -47, 21, 62, -34, 42, -53][index]}deg`,
+  } as CSSProperties;
+}
+
 export function EntryExperience({
+  chooseMode,
   reducedMotion,
-  onSelectMode,
+  scenePrepared,
+  onComplete,
 }: {
+  chooseMode: boolean;
   reducedMotion: boolean;
-  onSelectMode: (mode: StudioMode) => void;
+  scenePrepared: boolean;
+  onComplete: (mode?: StudioMode) => void;
 }) {
-  const [alreadySeen] = useState(() => {
-    try {
-      return sessionStorage.getItem(ENTRY_SESSION_KEY) === '1' || Boolean(window.location.hash && window.location.hash !== '#home');
-    } catch {
-      return false;
-    }
-  });
-
-  const [count, setCount] = useState(alreadySeen || reducedMotion ? 100 : 0);
-  const [preloaderDone, setPreloaderDone] = useState(alreadySeen || reducedMotion);
-  const [chooserOpen, setChooserOpen] = useState(!alreadySeen);
-  const [orbOffset, setOrbOffset] = useState({ x: 0, y: 0 });
+  const [phase, setPhase] = useState<'loading' | 'releasing' | 'choosing'>('loading');
+  const [lean, setLean] = useState<StudioMode>();
+  const [picked, setPicked] = useState<StudioMode>();
+  const chooserRef = useRef<HTMLDivElement>(null);
+  const quietRef = useRef<HTMLButtonElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
+  const orbRef = useRef<HTMLSpanElement>(null);
+  const countRef = useRef<HTMLSpanElement>(null);
+  const preparedRef = useRef(scenePrepared);
+  preparedRef.current = scenePrepared;
 
   useEffect(() => {
-    if (preloaderDone) {
-      document.documentElement.classList.add('is-ready');
-      return;
-    }
-    let raf = 0;
+    let fontsReady = !document.fonts;
+    let stopped = false;
+    let frame = 0;
+    let displayed = 0;
     const start = performance.now();
-    const duration = 920;
+    const minimum = reducedMotion ? 200 : 1100;
+    void document.fonts?.ready.then(() => { fontsReady = true; });
 
-    const step = (now: number) => {
+    function update(now: number) {
+      if (stopped) return;
       const elapsed = now - start;
-      const p = Math.min(1, elapsed / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setCount(Math.round(eased * 100));
-      if (p < 1) {
-        raf = requestAnimationFrame(step);
-      } else {
-        window.setTimeout(() => {
-          setPreloaderDone(true);
-          document.documentElement.classList.add('is-ready');
-        }, 160);
+      const ready = (fontsReady && preparedRef.current && elapsed >= minimum) || elapsed >= 5000;
+      const target = ready ? 100 : preparedRef.current ? 92 : fontsReady ? 45 : 12;
+      displayed += (target - displayed) * (ready ? 0.24 : 0.07);
+      const number = ready && displayed > 99.45 ? 100 : Math.min(99, Math.round(displayed));
+      if (countRef.current) countRef.current.textContent = String(number).padStart(3, '0');
+      if (number === 100) {
+        setPhase('releasing');
+        return;
       }
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [preloaderDone]);
+      frame = requestAnimationFrame(update);
+    }
 
-  useEffect(() => {
-    const locked = !preloaderDone || chooserOpen;
-    document.documentElement.classList.toggle('lenis-stopped', locked);
-    if (!chooserOpen) return;
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        dismissChooser();
-      }
-    };
-    window.addEventListener('keydown', onKey);
+    frame = requestAnimationFrame(update);
     return () => {
-      window.removeEventListener('keydown', onKey);
-      document.documentElement.classList.remove('lenis-stopped');
+      stopped = true;
+      cancelAnimationFrame(frame);
     };
-  }, [preloaderDone, chooserOpen]);
+  }, [reducedMotion]);
 
-  function dismissChooser(chosenMode?: StudioMode) {
-    try {
-      sessionStorage.setItem(ENTRY_SESSION_KEY, '1');
-    } catch {
-      // Ignore sessionStorage errors
-    }
-    if (chosenMode) {
-      onSelectMode(chosenMode);
-    }
-    setChooserOpen(false);
+  function finishLoading() {
+    if (chooseMode) setPhase('choosing');
+    else onComplete();
   }
 
-  const chaoticChars = ['C', 'h', 'a', 'o', 't', 'i', 'c', '!'];
+  useEffect(() => {
+    if (phase === 'choosing') chooserRef.current?.focus({ preventScroll: true });
+  }, [phase]);
+
+  function select(next: StudioMode) {
+    if (phase !== 'choosing' || picked) return;
+    setPicked(next);
+    setLean(next);
+  }
+
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (phase !== 'choosing' || picked) return;
+    if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const minimal = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+      (minimal ? quietRef : playRef).current?.focus({ preventScroll: true });
+    } else if (event.key === 'Tab') {
+      const active = document.activeElement;
+      if (event.shiftKey ? active !== playRef.current : active !== quietRef.current) {
+        event.preventDefault();
+        (event.shiftKey ? playRef : quietRef).current?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  const locked = phase !== 'choosing' || Boolean(picked);
 
   return (
     <>
-      {!preloaderDone && (
-        <div className="preloader" aria-hidden="true">
-          <div className="preloader__word" style={{ '--load-p': count / 100 } as CSSProperties}>
-            <span style={{ '--i': 0 } as CSSProperties}>m</span>
-            <span style={{ '--i': 1 } as CSSProperties}>a</span>
-            <span style={{ '--i': 2 } as CSSProperties}>k</span>
-            <span style={{ '--i': 3 } as CSSProperties}>e</span>
-            <span className="bang" style={{ '--i': 4 } as CSSProperties}>!</span>
+      {phase !== 'choosing' && (
+        <div
+          className="preloader"
+          data-stage={phase}
+          aria-hidden="true"
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget && phase === 'releasing') finishLoading();
+          }}
+        >
+          <div className="preloader__word">
+            {WORDMARK.map((letter, index) => (
+              <span key={letter} style={glyphStyles(index, [2, 0, 3, 1, 4])}>
+                <i className={letter === '!' ? 'bang' : undefined}>{letter}</i>
+              </span>
+            ))}
           </div>
           <div className="preloader__meta">
-            <span>Loading the good stuff · 正在装载作品与物理引擎</span>
-            <span className="preloader__count">{String(count).padStart(3, '0')}</span>
+            <span>正在装载作品与物理引擎</span>
+            <span className="preloader__count" ref={countRef}>000</span>
           </div>
         </div>
       )}
 
-      {chooserOpen && (
+      {chooseMode && (
         <div
-          className={`choose ${preloaderDone ? 'is-visible' : ''}`}
+          ref={chooserRef}
+          className="choose"
+          data-stage={phase}
+          data-lean={lean}
+          data-picked={picked}
           role="dialog"
           aria-modal="true"
           aria-labelledby="choose-q"
+          aria-hidden={phase === 'loading' || undefined}
+          tabIndex={-1}
+          onPointerLeave={() => {
+            if (!picked) setLean(undefined);
+          }}
+          onKeyDown={moveFocus}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget && picked) onComplete(picked);
+          }}
         >
           <p className="choose__q" id="choose-q">
-            <span>Welcome to continuing!</span>
-            How do you like it?
+            <span>Continuing Studio</span>
+            选择浏览方式
           </p>
 
           <button
+            ref={quietRef}
             className="choose__side choose__side--minimal"
             type="button"
             data-cursor="Minimal"
-            onPointerMove={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const nx = ((event.clientX - rect.left) / rect.width - 0.5) * 18;
-              const ny = ((event.clientY - rect.top) / rect.height - 0.5) * 18;
-              setOrbOffset({ x: nx, y: ny });
+            disabled={locked}
+            onPointerEnter={(event) => {
+              if (!locked && event.pointerType !== 'touch') setLean('quiet');
             }}
-            onPointerLeave={() => setOrbOffset({ x: 0, y: 0 })}
-            onClick={() => dismissChooser('quiet')}
+            onPointerMove={(event) => {
+              if (locked || reducedMotion || event.pointerType === 'touch') return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const x = ((event.clientX - rect.left) / rect.width - 0.5) * 18;
+              const y = ((event.clientY - rect.top) / rect.height - 0.5) * 18;
+              if (orbRef.current) orbRef.current.style.translate = `${x}% ${y}%`;
+            }}
+            onPointerLeave={() => {
+              if (orbRef.current) orbRef.current.style.translate = '';
+            }}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) setLean('quiet');
+            }}
+            onClick={() => select('quiet')}
           >
-            <span
-              className="choose__orb"
-              aria-hidden="true"
-              style={{ transform: `translate3d(${orbOffset.x}%, ${orbOffset.y}%, 0)` }}
-            />
+            <span className="choose__orb" ref={orbRef} aria-hidden="true"><i /></span>
             <span className="choose__rules" aria-hidden="true" />
             <span className="choose__copy">
               <span className="choose__n">01</span>
               <span className="choose__word">Minimal</span>
               <span className="choose__line">克制、干净，把注意力留给作品与文字。</span>
-              <span className="choose__go">
-                Enter <i>→</i>
-              </span>
+              <span className="choose__go">Enter <i aria-hidden="true">→</i></span>
             </span>
           </button>
 
           <button
+            ref={playRef}
             className="choose__side choose__side--chaotic"
             type="button"
             data-cursor="Chaotic!"
-            onClick={() => dismissChooser('play')}
+            disabled={locked}
+            onPointerEnter={(event) => {
+              if (!locked && event.pointerType !== 'touch') setLean('play');
+            }}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) setLean('play');
+            }}
+            onClick={() => select('play')}
           >
             <span className="choose__shapes" aria-hidden="true">
-              <i className="shape shape--circle" style={{ '--i': 0, '--y': '15%' } as CSSProperties} />
-              <i className="shape shape--square" style={{ '--i': 1, '--y': '56%' } as CSSProperties} />
-              <i className="shape shape--tri" style={{ '--i': 2, '--y': '26%' } as CSSProperties} />
-              <i className="shape shape--ring" style={{ '--i': 3, '--y': '64%' } as CSSProperties} />
-              <i className="shape shape--pill" style={{ '--i': 4, '--y': '17%' } as CSSProperties} />
-              <i className="shape shape--star" style={{ '--i': 5, '--y': '44%' } as CSSProperties} />
+              {CHOOSER_SHAPES.map(([shape, y], index) => (
+                <i key={shape} className={`shape shape--${shape}`} style={{ '--i': index, '--y': y } as CSSProperties} />
+              ))}
             </span>
             <span className="choose__copy">
               <span className="choose__n">02</span>
               <span className="choose__word" aria-label="Chaotic!">
-                {chaoticChars.map((ch, idx) => (
-                  <b
-                    key={idx}
-                    className={ch === '!' ? 'bang' : undefined}
-                    style={{ '--i': idx } as CSSProperties}
-                  >
-                    {ch}
+                {CHAOTIC_TITLE.map((letter, index) => (
+                  <b key={index} style={glyphStyles(index, [1, 4, 0, 6, 2, 7, 3, 5])}>
+                    <i className={letter === '!' ? 'bang' : undefined}>{letter}</i>
                   </b>
                 ))}
               </span>
-              <span className="choose__line">3D 物理世界、实时着色器与满屏掉落的意外。</span>
-              <span className="choose__go">
-                Enter <i>→</i>
-              </span>
+              <span className="choose__line">可拖拽的 3D 字母、物理碰撞与滚动实验。</span>
+              <span className="choose__go">Enter <i aria-hidden="true">→</i></span>
             </span>
           </button>
 
-          <p className="choose__note">随时可在顶部栏切换 Minimal / Chaotic 模式</p>
+          <p className="choose__note">随时可在顶部栏切换浏览模式</p>
         </div>
       )}
     </>
@@ -227,6 +267,8 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
     let visible = false;
     let raf = 0;
     let currentLabel = '';
+    let pointedAt: EventTarget | null = null;
+    let lastStageLabel: string | undefined;
 
     const updateLabel = (target: EventTarget | null) => {
       if (document.querySelector('dialog[open]')) {
@@ -269,11 +311,15 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
         ringY = targetY;
         root.classList.remove('is-hidden');
       }
-      updateLabel(event.target);
+      pointedAt = event.target;
+      updateLabel(pointedAt);
     };
 
     const onDown = () => root.classList.add('is-down');
-    const onUp = () => root.classList.remove('is-down');
+    const onUp = () => {
+      root.classList.remove('is-down');
+      updateLabel(pointedAt);
+    };
     const onLeave = () => {
       visible = false;
       root.classList.add('is-hidden');
@@ -281,32 +327,41 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
-      dotX += (targetX - dotX) * 0.65;
-      dotY += (targetY - dotY) * 0.65;
+      dotX = targetX;
+      dotY = targetY;
       ringX += (targetX - ringX) * 0.19;
       ringY += (targetY - ringY) * 0.19;
 
       dot.style.transform = `translate3d(${dotX.toFixed(1)}px, ${dotY.toFixed(1)}px, 0)`;
-      ring.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0)`;
-
-      // Keep stageCursor synced even while dragging without changing hovered DOM element
-      const stageGrabbing = document.documentElement.dataset.stageGrabbing === '1';
-      if (stageGrabbing && currentLabel !== '拖拽') {
-        currentLabel = '拖拽';
-        labelEl.textContent = '拖拽';
-        root.classList.add('has-label');
+      const dx = targetX - ringX;
+      const dy = targetY - ringY;
+      const stretch = Math.min(0.23, Math.hypot(dx, dy) * 0.0028);
+      const angle = Math.atan2(dy, dx);
+      const shape = currentLabel ? '' : ` rotate(${angle}rad) scale(${1 + stretch}, ${1 - stretch * 0.55})`;
+      ring.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0)${shape}`;
+      if (!visible) return;
+      const { stageCursor, stageGrabbing } = document.documentElement.dataset;
+      if (stageCursor !== lastStageLabel) {
+        lastStageLabel = stageCursor;
+        updateLabel(stageGrabbing === '1' ? document.body : pointedAt);
+      }
+      if (pointedAt instanceof Node && !pointedAt.isConnected) {
+        pointedAt = document.elementFromPoint(targetX, targetY);
+        updateLabel(pointedAt);
       }
     };
 
     const onScrollSync = () => {
       if (!visible) return;
-      updateLabel(document.elementFromPoint(targetX, targetY));
+      pointedAt = document.elementFromPoint(targetX, targetY);
+      updateLabel(pointedAt);
     };
 
     raf = requestAnimationFrame(animate);
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
     window.addEventListener('scroll', onScrollSync, { passive: true });
     document.addEventListener('mouseleave', onLeave);
 
@@ -316,6 +371,7 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       window.removeEventListener('scroll', onScrollSync);
       document.removeEventListener('mouseleave', onLeave);
     };
@@ -335,61 +391,70 @@ export function useOopsScrollRuntime({
   mode,
   reducedMotion,
   dualityProgress,
+  page,
 }: {
   mode: StudioMode;
   reducedMotion: boolean;
   dualityProgress: number;
+  page: StudioPage;
 }) {
-  // 1. Dynamic --bg / --fg / --chaos CSS variable synchronization across [data-tone] sections
+  const progressRef = useRef(dualityProgress);
+  progressRef.current = dualityProgress;
+
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--chaos', mode === 'play' ? '1' : '0');
-
+    const sections = [...document.querySelectorAll<HTMLElement>('[data-tone]')];
     let raf = 0;
-    const syncTone = () => {
+    let background = [...PAPER_RGB] as typeof PAPER_RGB;
+    let foreground = [...INK_RGB] as typeof INK_RGB;
+    let energy = 0;
+    let lastScroll = window.scrollY;
+    let last = performance.now();
+
+    function syncTone(now: number, immediate = false) {
       raf = 0;
-      const probeY = window.innerHeight * 0.42;
-      const sections = document.querySelectorAll<HTMLElement>('[data-tone]');
-      let activeTone = 'paper';
-
-      for (const sec of sections) {
-        const rect = sec.getBoundingClientRect();
-        if (rect.top <= probeY && rect.bottom >= probeY) {
-          activeTone = sec.dataset.tone || 'paper';
-          break;
-        }
+      const dt = Math.max(12, Math.min(48, now - last));
+      last = now;
+      const probeY = window.innerHeight * 0.45;
+      const tone = sections.find((section) => {
+        const rect = section.getBoundingClientRect();
+        return rect.top <= probeY && rect.bottom > probeY;
+      })?.dataset.tone ?? 'paper';
+      root.dataset.activeTone = tone;
+      const paper: typeof PAPER_RGB = mode === 'quiet' ? [246, 244, 239] : PAPER_RGB;
+      let targetBg = tone === 'red' ? RED_RGB : tone === 'ink' ? INK_RGB : paper;
+      let targetFg = tone === 'ink' ? PAPER_RGB : INK_RGB;
+      if (tone === 'duality') {
+        const p = Math.max(0, Math.min(1, (progressRef.current - 0.45) / 0.23));
+        targetBg = PAPER_RGB.map((color, index) => lerp(color, INK_RGB[index], p)) as typeof PAPER_RGB;
+        targetFg = INK_RGB.map((color, index) => lerp(color, PAPER_RGB[index], p)) as typeof PAPER_RGB;
       }
+      const weight = reducedMotion || immediate ? 1 : (1 - Math.exp(-dt / 82));
+      background = background.map((color, index) => lerp(color, targetBg[index], weight)) as typeof PAPER_RGB;
+      foreground = foreground.map((color, index) => lerp(color, targetFg[index], weight)) as typeof INK_RGB;
+      root.style.setProperty('--bg', rgb(background));
+      root.style.setProperty('--fg', rgb(foreground));
 
-      root.dataset.activeTone = activeTone;
-      if (activeTone === 'duality') {
-        const t = Math.max(0, Math.min(1, (dualityProgress - 0.46) / 0.28));
-        root.style.setProperty('--bg', mixHex(PAPER_RGB, INK_RGB, t));
-        root.style.setProperty('--fg', mixHex(INK_RGB, PAPER_RGB, t));
-      } else if (activeTone === 'ink') {
-        root.style.setProperty('--bg', '#0e0e0e');
-        root.style.setProperty('--fg', '#eeebe5');
-      } else if (activeTone === 'red') {
-        root.style.setProperty('--bg', '#ff3d17');
-        root.style.setProperty('--fg', '#0e0e0e');
-      } else {
-        root.style.setProperty('--bg', mode === 'quiet' ? '#f6f4ef' : '#eeebe5');
-        root.style.setProperty('--fg', '#0e0e0e');
-      }
-    };
+      const speed = Math.abs(window.scrollY - lastScroll) / dt;
+      lastScroll = window.scrollY;
+      energy = lerp(energy, mode === 'play' && !reducedMotion ? Math.min(1, speed * 0.36) : 0, 1 - Math.exp(-dt / 118));
+      root.style.setProperty('--scroll-energy', energy.toFixed(3));
+      const isSettling = background.some((value, index) => Math.abs(value - targetBg[index]) > 0.45)
+        || foreground.some((value, index) => Math.abs(value - targetFg[index]) > 0.45);
+      if (energy > 0.01 || isSettling) raf = requestAnimationFrame(syncTone);
+    }
 
-    const scheduleSync = () => {
-      if (!raf) raf = requestAnimationFrame(syncTone);
-    };
-
-    syncTone();
-    window.addEventListener('scroll', scheduleSync, { passive: true });
-    window.addEventListener('resize', scheduleSync);
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(syncTone); };
+    syncTone(performance.now(), true);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', scheduleSync);
-      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
     };
-  }, [mode, dualityProgress]);
+  }, [mode, page, reducedMotion]);
 
   // 2. Word-by-word scroll illumination ([data-words] .w -> .w.on) & [data-reveal]
   useEffect(() => {
@@ -409,7 +474,7 @@ export function useOopsScrollRuntime({
         const rect = block.getBoundingClientRect();
         if (rect.bottom < -120 || rect.top > vh + 120) continue;
 
-        // Calculate continuous progress across the block so words illuminate sequentially 1:1 with oopsweb.co
+        // Drive each word from the section’s current scroll position.
         const startY = vh * 0.84;
         const endY = vh * 0.26;
         const span = Math.max(120, startY - endY + rect.height * 0.52);
@@ -442,7 +507,7 @@ export function useOopsScrollRuntime({
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [reducedMotion, mode]);
+  }, [reducedMotion, mode, page]);
 
   // 3. Smooth Wheel Momentum (Lenis-style smooth wheel interpolation for fine-pointer desktop)
   useEffect(() => {
@@ -457,6 +522,10 @@ export function useOopsScrollRuntime({
     let raf = 0;
 
     const tick = () => {
+      if (document.documentElement.matches('.entry-locked, .menu-open')) {
+        animating = false;
+        return;
+      }
       const diff = targetY - currentY;
       if (Math.abs(diff) < 0.45) {
         currentY = targetY;
@@ -471,7 +540,7 @@ export function useOopsScrollRuntime({
 
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) return;
-      if (document.documentElement.classList.contains('lenis-stopped')) return;
+      if (document.documentElement.matches('.entry-locked, .menu-open')) return;
       if (document.querySelector('dialog[open]')) return;
 
       // Yield to any nested scrollable container (e.g. code blocks, drift canvas)

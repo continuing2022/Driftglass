@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -18,7 +19,6 @@ import {
   OopsWebGLCanvas,
   StatementSection,
   StudioHome,
-  readStudioMode,
   type StudioMode,
 } from './components/StudioHome';
 import { StudioFooter, StudioNavigation } from './components/StudioNavigation';
@@ -31,6 +31,9 @@ import { useCloudNotes } from './lib/useCloudNotes';
 import type { NoteVisibility } from './lib/cloudNotes';
 import { NotesAdminDialog } from './components/NotesAdminDialog';
 import { CraftView } from './components/CraftView';
+import { MinimalMotionLab } from './components/MinimalMotionLab';
+import { AboutPage, ContactPage, NextStudioPage } from './components/StudioPages';
+import { readStudioLocation, studioHref, STUDIO_PAGE_LABELS, type StudioPage } from './lib/studioLocation';
 
 const CardDetailModal = lazy(() =>
   import('./components/CardDetailModal').then(({ CardDetailModal }) => ({
@@ -57,8 +60,46 @@ function prefersReducedMotion() {
   return motionPreference.matches;
 }
 
+type ModeWipe = { target: StudioMode; phase: 'cover' | 'hold' | 'reveal' };
+
+type PageMotion = { target: StudioPage; hash: string; phase: 'out' | 'in' };
+
+function writeStudioLocation(page: StudioPage, mode: StudioMode, hash = '') {
+  const href = studioHref(page, mode, hash);
+  if (href !== window.location.pathname + window.location.search + window.location.hash) {
+    window.history.pushState(null, '', href);
+  }
+}
+
+function readSectionPosition() {
+  const line = Math.min(window.innerHeight * 0.35, 240);
+  for (const element of document.querySelectorAll<HTMLElement>('main > section[id], main > footer[id]')) {
+    const rect = element.getBoundingClientRect();
+    if (rect.top <= line && rect.bottom > line) {
+      return { id: element.id, fraction: Math.max(0, -rect.top / rect.height) };
+    }
+  }
+  return null;
+}
+
+function atHero() {
+  const hero = document.querySelector<HTMLElement>('[data-hero]');
+  return Boolean(hero && hero.getBoundingClientRect().top >= -hero.offsetHeight * 0.14);
+}
+
 export const App: React.FC = () => {
-  const [mode, setMode] = useState(readStudioMode);
+  const [mode, setMode] = useState(() => readStudioLocation().mode);
+  const [page, setPage] = useState(() => readStudioLocation().page);
+  const [pageMotion, setPageMotion] = useState<PageMotion | null>(null);
+  const [switchLoading, setSwitchLoading] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(() =>
+    readStudioLocation().mode === 'play' && readStudioLocation().page === 'home'
+      && ['', '#home'].includes(window.location.hash),
+  );
+  const [modeWipe, setModeWipe] = useState<ModeWipe | null>(null);
+  const transitionPosition = useRef<ReturnType<typeof readSectionPosition>>(null);
+  const introPending = useRef(true);
+  const entryLocked = entryOpen || switchLoading || modeWipe !== null || pageMotion !== null;
   const [initialSpace] = useState(loadSpaceState);
   const [persisted, setPersisted] = useState(initialSpace.state);
   const lastSaved = useRef(initialSpace.state);
@@ -88,28 +129,136 @@ export const App: React.FC = () => {
     }, 2200);
   }, []);
 
-  const changeMode = useCallback(
-    (next: StudioMode, silent = false) => {
-      setMode((prev) => {
-        if (prev === next) return prev;
-        try {
-          localStorage.setItem('continuing-studio-mode', next);
-        } catch {
-          // Works without storage.
-        }
-        if (!silent) {
-          showToast(next === 'play' ? 'Chaotic mode · 3D 物理与着色器已开启' : 'Minimal mode · 已切换至极简阅读模式');
-        }
-        return next;
-      });
-    },
-    [showToast],
-  );
+  const completeEntry = (chosen?: StudioMode) => {
+    if (chosen) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      writeStudioLocation(page, chosen, window.location.hash);
+      introPending.current = chosen === 'play';
+      setMode(chosen);
+    }
+    setEntryOpen(false);
+  };
+
+  const changeMode = useCallback((next: StudioMode) => {
+    if (entryLocked || next === mode) return;
+    transitionPosition.current = readSectionPosition();
+    setModeWipe({ target: next, phase: 'cover' });
+  }, [entryLocked, mode]);
+
+  function advanceModeWipe() {
+    if (modeWipe?.phase === 'cover') {
+      writeStudioLocation(page, modeWipe.target, window.location.hash);
+      if (modeWipe.target === 'play' && !reduceMotion) setSwitchLoading(true);
+      introPending.current = modeWipe.target === 'play';
+      setMode(modeWipe.target);
+      setModeWipe({ ...modeWipe, phase: 'hold' });
+    } else if (modeWipe?.phase === 'reveal') {
+      setModeWipe(null);
+    }
+  }
+
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('entry-locked', entryLocked);
+    return () => document.documentElement.classList.remove('entry-locked');
+  }, [entryLocked]);
+
+  useLayoutEffect(() => {
+    if (modeWipe?.phase !== 'hold') return;
+    const position = transitionPosition.current;
+    transitionPosition.current = null;
+    const section = position && document.getElementById(position.id);
+    if (section && position) {
+      const rect = section.getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + rect.top + rect.height * position.fraction, behavior: 'instant' });
+    }
+  }, [modeWipe]);
+
+  useEffect(() => {
+    if (modeWipe?.phase !== 'hold') return;
+    const ready = switchLoading || mode === 'quiet' || reduceMotion || stageReady || stageUnavailable;
+    const timer = window.setTimeout(() => {
+      setModeWipe({ ...modeWipe, phase: 'reveal' });
+    }, ready ? 30 : 2400);
+    return () => window.clearTimeout(timer);
+  }, [mode, modeWipe, reduceMotion, stageReady, stageUnavailable, switchLoading]);
+
+  useEffect(() => {
+    if (entryLocked || mode !== 'play' || !stageReady || !introPending.current) return;
+    introPending.current = false;
+    if (atHero()) stageRef.current?.playHeroIntro();
+  }, [entryLocked, mode, stageReady]);
+
+  const navigate = useCallback((target: StudioPage, hash = '') => {
+    if (entryLocked) return;
+    if (target === page) {
+      writeStudioLocation(target, mode, hash);
+      if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+      else {
+        if (target === 'home' && mode === 'play' && atHero()) stageRef.current?.playHeroIntro();
+        window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
+      }
+      return;
+    }
+    setPageMotion({ target, hash, phase: 'out' });
+  }, [entryLocked, mode, page, reduceMotion]);
+
+  useLayoutEffect(() => {
+    if (!pageMotion) return;
+    const { target, hash, phase } = pageMotion;
+    if (phase === 'in') {
+      if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+      else window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    const timer = window.setTimeout(() => {
+      if (phase === 'out') {
+        writeStudioLocation(target, mode, hash);
+        introPending.current = target === 'home' && mode === 'play';
+        setPage(target);
+        setPageMotion({ target, hash, phase: 'in' });
+      } else {
+        setPageMotion(null);
+        document.getElementById('main')?.focus({ preventScroll: true });
+      }
+    }, reduceMotion ? 80 : phase === 'out' ? 630 : 870);
+    return () => window.clearTimeout(timer);
+  }, [mode, pageMotion, reduceMotion]);
+
+  useEffect(() => {
+    function followHistory() {
+      const destination = readStudioLocation();
+      if (destination.mode === mode && destination.page === page) return;
+      introPending.current = destination.mode === 'play' && destination.page === 'home';
+      setModeWipe(null);
+      setPageMotion(null);
+      setEntryOpen(false);
+      setSwitchLoading(false);
+      setPage(destination.page);
+      setMode(destination.mode);
+    }
+    window.addEventListener('popstate', followHistory);
+    return () => window.removeEventListener('popstate', followHistory);
+  }, [mode, page]);
+
+  useEffect(() => {
+    if (mode !== 'play' || entryLocked || reduceMotion) return;
+    let sequence = '';
+    function keydown(event: KeyboardEvent) {
+      if ((event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return;
+      sequence = (sequence + event.key.toLowerCase()).slice(-4);
+      if (sequence === 'oops') {
+        stageRef.current?.celebrate();
+        showToast('发现了一个隐藏的意外。');
+      }
+    }
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [entryLocked, mode, reduceMotion, showToast]);
 
   useOopsScrollRuntime({
     mode,
     reducedMotion: reduceMotion,
     dualityProgress,
+    page,
   });
 
   useEffect(() => {
@@ -341,20 +490,21 @@ export const App: React.FC = () => {
   }, [closeModal]);
 
   const jumpToSearch = useCallback(() => {
-    document.getElementById('notes')?.scrollIntoView();
+    if (page === 'home') document.getElementById('notes')?.scrollIntoView();
+    else navigate('home', '#notes');
     setFocusSearch(true);
-  }, []);
+  }, [navigate, page]);
 
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
-      if (selectedCard || isCreateModalOpen || document.querySelector('dialog[open]')) return;
+      if (entryLocked || selectedCard || isCreateModalOpen || document.querySelector('dialog[open]')) return;
       event.preventDefault();
       jumpToSearch();
     };
     window.addEventListener('keydown', handleSearchShortcut);
     return () => window.removeEventListener('keydown', handleSearchShortcut);
-  }, [selectedCard, isCreateModalOpen, jumpToSearch]);
+  }, [entryLocked, selectedCard, isCreateModalOpen, jumpToSearch]);
 
   const acknowledgeSearchFocus = useCallback(() => setFocusSearch(false), []);
   const openCreateNote = () => {
@@ -375,137 +525,194 @@ export const App: React.FC = () => {
   const clearRequestedProject = useCallback(() => setRequestedProjectId(null), []);
 
   return (
-    <div className="studio-shell" data-mode={mode}>
-      <EntryExperience
-        reducedMotion={reduceMotion}
-        onSelectMode={(chosen) => changeMode(chosen, false)}
-      />
-
-      <CustomCursor disabled={reduceMotion || modalOpen || adminOpen} />
-
-      <OopsWebGLCanvas
-        active={mode === 'play' && !reduceMotion}
-        gravity={gravity}
-        dualityProgress={dualityProgress}
-        stageRef={stageRef}
-        onAccident={handleAccident}
-        onReadyChange={handleStageReadyChange}
-      />
-
-      <StudioNavigation mode={mode} onMode={(next) => changeMode(next, false)} />
-
-      <div className={`toast ${modeToast ? 'is-on' : ''}`} role="status" aria-live="polite">
-        {modeToast}
-      </div>
-
-      {(storageError || backupMessage) && (
-        <div role="status" className="site-toast">
-          <span>{storageError || backupMessage}</span>
-          {!storageError && (
-            <button type="button" onClick={() => setBackupMessage('')} aria-label="关闭提示">
-              ×
-            </button>
-          )}
+    <div className="studio-shell" data-mode={mode} data-page={page}>
+      {entryOpen && (
+        <EntryExperience
+          chooseMode
+          reducedMotion={reduceMotion}
+          scenePrepared={stageReady || stageUnavailable || reduceMotion || mode === 'quiet'}
+          onComplete={completeEntry}
+        />
+      )}
+      {switchLoading && (
+        <EntryExperience
+          chooseMode={false}
+          reducedMotion={reduceMotion}
+          scenePrepared={page !== 'home' || stageReady || stageUnavailable || reduceMotion}
+          onComplete={() => setSwitchLoading(false)}
+        />
+      )}
+      {pageMotion && (
+        <div className="page-dive" data-phase={pageMotion.phase} aria-hidden="true">
+          <span><b>{pageMotion.target === 'home' ? '↑' : '↓'}</b>{STUDIO_PAGE_LABELS[pageMotion.target]}</span>
         </div>
       )}
-
-      <main id="main" tabIndex={-1}>
-        <StudioHome
-          mode={mode}
-          reducedMotion={reduceMotion}
-          stageReady={stageReady}
-          stageUnavailable={stageUnavailable}
-          gravity={gravity}
-          accidents={accidents}
-          onToggleGravity={() => setGravity((g) => !g)}
-          onTidyUp={() => {
-            stageRef.current?.tidyUp();
-            showToast('Tidied up · 立体字母已整理归位');
-          }}
-          onDropPiece={() => stageRef.current?.addAccidentPiece()}
-        />
-
-        <ManifestoSection />
-
-        <DualitySection
-          mode={mode}
-          reducedMotion={reduceMotion}
-          stageReady={stageReady}
-          progress={dualityProgress}
-          onProgress={setDualityProgress}
-          onMode={(next) => changeMode(next, false)}
-        />
-
-        <CraftView
-          mode={mode}
-          reduceMotion={reduceMotion}
-          requestedProjectId={requestedProjectId}
-          onClearRequestedProject={clearRequestedProject}
-        />
-
-        <CapabilitiesSection onOpenProject={(id) => setRequestedProjectId(id)} />
-
-        <NotesView
-          cards={archivedNotes}
-          drafts={drafts}
-          loading={cloud.loading}
-          loadError={cloud.error}
-          onRetry={cloud.retry}
-          readIds={readIds}
-          modalOpen={modalOpen}
-          reduceMotion={reduceMotion}
-          focusSearch={focusSearch}
-          onSearchFocused={acknowledgeSearchFocus}
-          searchQuery={searchQuery}
-          onChangeSearch={setSearchQuery}
-          onSelectCard={handleSelectCard}
-          onCreateNote={canCreateNote ? openCreateNote : undefined}
-        />
-
-        <StatementSection />
-
-        <StudioFooter
-          accidents={accidents}
-          mode={mode}
-          onRandomNote={handleRandomNote}
-          onExport={handleExportData}
-          onImport={handleImportData}
-          onReset={handleResetSpace}
-          onManage={cloud.enabled ? () => setAdminOpen(true) : undefined}
-        />
-      </main>
-
-      {adminOpen && (
-        <NotesAdminDialog cloud={cloud} localSnapshot={persisted} onClose={() => setAdminOpen(false)} />
-      )}
-
-      {modalOpen && (
-        <Suspense
-          fallback={
-            <p role="status" className="site-loading-toast">
-              正在载入笔记…
-            </p>
-          }
+      {modeWipe && (
+        <div
+          className="mode-wipe"
+          data-mode={modeWipe.target}
+          data-phase={modeWipe.phase}
+          aria-hidden="true"
+          onAnimationEnd={advanceModeWipe}
         >
-          <CardDetailModal
-            key={selectedCard?.id ?? 'create-note'}
-            card={selectedCard}
-            isCreateMode={createModalOpen}
-            canEdit={!selectedNote || cloud.isOwner}
-            cloudNote={Boolean(selectedNote || (createModalOpen && cloud.enabled))}
-            visibility={selectedNote?.status}
-            allCards={selectedNote?.status === 'draft' ? ownerCardsById : cardsById}
-            isRecommended={Boolean(selectedCard?.pinnedRecommend)}
-            onClose={closeModal}
-            onSaveCard={saveNote}
-            onDeleteCard={deleteNote}
-            onTogglePinRecommend={(card) =>
-              saveNote({ ...card, pinnedRecommend: !card.pinnedRecommend }, false)
-            }
-            onJumpToCard={handleSelectCard}
-          />
-        </Suspense>
+          <span>{modeWipe.target === 'quiet' ? 'Minimal' : <>Chaotic<b>!</b></>}</span>
+        </div>
       )}
+      <CustomCursor disabled={reduceMotion || modalOpen || adminOpen || (mode === 'quiet' && !entryOpen)} />
+
+      <div className="studio-content" inert={entryLocked || undefined}>
+        <OopsWebGLCanvas
+          active={page === 'home' && mode === 'play' && !reduceMotion}
+          gravity={gravity}
+          dualityProgress={dualityProgress}
+          stageRef={stageRef}
+          onAccident={handleAccident}
+          onReadyChange={handleStageReadyChange}
+        />
+
+        <StudioNavigation mode={mode} page={page} onMode={changeMode} onNavigate={navigate} />
+
+        <div className={`toast ${modeToast ? 'is-on' : ''}`} role="status" aria-live="polite">
+          {modeToast}
+        </div>
+
+        {(storageError || backupMessage) && (
+          <div role="status" className="site-toast">
+            <span>{storageError || backupMessage}</span>
+            {!storageError && (
+              <button type="button" onClick={() => setBackupMessage('')} aria-label="关闭提示">
+                ×
+              </button>
+            )}
+          </div>
+        )}
+
+        <main id="main" tabIndex={-1} data-dive={pageMotion?.phase}>
+          {page === 'home' ? (
+            <>
+              <StudioHome
+                mode={mode}
+                reducedMotion={reduceMotion}
+                stageReady={stageReady}
+                stageUnavailable={stageUnavailable}
+                gravity={gravity}
+                accidents={accidents}
+                onToggleGravity={() => setGravity((g) => !g)}
+                onTidyUp={() => {
+                  stageRef.current?.tidyUp();
+                  showToast('Tidied up · 立体字母已整理归位');
+                }}
+                onDropPiece={() => stageRef.current?.addAccidentPiece()}
+              />
+
+              <ManifestoSection />
+
+              <DualitySection
+                mode={mode}
+                reducedMotion={reduceMotion}
+                stageReady={stageReady}
+                progress={dualityProgress}
+                onProgress={setDualityProgress}
+                onMode={changeMode}
+              />
+
+              <CraftView
+                mode={mode}
+                reduceMotion={reduceMotion}
+                requestedProjectId={requestedProjectId}
+                onClearRequestedProject={clearRequestedProject}
+              />
+
+              {mode === 'quiet' && <MinimalMotionLab reducedMotion={reduceMotion} />}
+
+              <CapabilitiesSection onOpenProject={(id) => setRequestedProjectId(id)} />
+
+              <NotesView
+                cards={archivedNotes}
+                drafts={drafts}
+                loading={cloud.loading}
+                loadError={cloud.error}
+                onRetry={cloud.retry}
+                readIds={readIds}
+                modalOpen={modalOpen}
+                reduceMotion={reduceMotion}
+                focusSearch={focusSearch}
+                onSearchFocused={acknowledgeSearchFocus}
+                searchQuery={searchQuery}
+                onChangeSearch={setSearchQuery}
+                onSelectCard={handleSelectCard}
+                onCreateNote={canCreateNote ? openCreateNote : undefined}
+              />
+
+              <StatementSection />
+
+              <StudioFooter
+                accidents={accidents}
+                mode={mode}
+                onRandomNote={handleRandomNote}
+                onContact={() => navigate('contact')}
+                onExport={handleExportData}
+                onImport={handleImportData}
+                onReset={handleResetSpace}
+                onManage={cloud.enabled ? () => setAdminOpen(true) : undefined}
+              />
+            </>
+          ) : (
+            <>
+              {page === 'work' && (
+                <CraftView
+                  mode={mode}
+                  standalone
+                  reduceMotion={reduceMotion}
+                  requestedProjectId={requestedProjectId}
+                  onClearRequestedProject={clearRequestedProject}
+                />
+              )}
+              {page === 'about' && <AboutPage mode={mode} reducedMotion={reduceMotion} />}
+              {page === 'contact' && <ContactPage mode={mode} reducedMotion={reduceMotion} />}
+              <NextStudioPage
+                key={page}
+                page={page}
+                mode={mode}
+                automatic={!reduceMotion && !entryLocked && mode === 'play'}
+                onNavigate={navigate}
+              />
+            </>
+          )}
+        </main>
+
+        {adminOpen && (
+          <NotesAdminDialog cloud={cloud} localSnapshot={persisted} onClose={() => setAdminOpen(false)} />
+        )}
+
+        {modalOpen && (
+          <Suspense
+            fallback={
+              <p role="status" className="site-loading-toast">
+                正在载入笔记…
+              </p>
+            }
+          >
+            <CardDetailModal
+              key={selectedCard?.id ?? 'create-note'}
+              card={selectedCard}
+              isCreateMode={createModalOpen}
+              canEdit={!selectedNote || cloud.isOwner}
+              cloudNote={Boolean(selectedNote || (createModalOpen && cloud.enabled))}
+              visibility={selectedNote?.status}
+              allCards={selectedNote?.status === 'draft' ? ownerCardsById : cardsById}
+              isRecommended={Boolean(selectedCard?.pinnedRecommend)}
+              onClose={closeModal}
+              onSaveCard={saveNote}
+              onDeleteCard={deleteNote}
+              onTogglePinRecommend={(card) =>
+                saveNote({ ...card, pinnedRecommend: !card.pinnedRecommend }, false)
+              }
+              onJumpToCard={handleSelectCard}
+            />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
 };
