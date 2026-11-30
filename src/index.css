@@ -1691,6 +1691,52 @@ html.menu-open {
   font-weight: 380;
 }
 
+.minimal-marquee {
+  --marquee-gap: clamp(14px, 1.3vw, 22px);
+  overflow: clip;
+  border-block-start: 1px solid rgb(255 255 255 / 14%);
+  background: #1b1917;
+  color: var(--white);
+  white-space: nowrap;
+}
+
+.minimal-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: minimalMarquee 46s linear infinite;
+}
+
+@media (hover: hover) {
+  .minimal-marquee:hover .minimal-marquee__track { animation-play-state: paused; }
+}
+
+.minimal-marquee__row,
+.minimal-marquee__item {
+  display: flex;
+  align-items: center;
+  gap: var(--marquee-gap);
+}
+
+.minimal-marquee__row {
+  min-width: 100vw;
+  justify-content: space-around;
+  padding: 13px calc(var(--marquee-gap) / 2);
+  font: 900 clamp(15px, 1.5vw, 20px)/1 var(--display);
+  letter-spacing: -0.03em;
+}
+
+.minimal-marquee__star {
+  color: #f585ad;
+}
+
+@keyframes minimalMarquee {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minimal-marquee__track { animation: none; }
+}
+
 /* =========================================================
    SECTION 02: DUALITY (Calm. vs Chaos! Sticky Morph Theatre)
    ========================================================= */

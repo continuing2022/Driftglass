@@ -16,6 +16,7 @@ import {
   CapabilitiesSection,
   DualitySection,
   ManifestoSection,
+  MinimalMarquee,
   OopsWebGLCanvas,
   StatementSection,
   StudioHome,
@@ -31,7 +32,6 @@ import { useCloudNotes } from './lib/useCloudNotes';
 import type { NoteVisibility } from './lib/cloudNotes';
 import { NotesAdminDialog } from './components/NotesAdminDialog';
 import { CraftView } from './components/CraftView';
-import { MinimalMotionLab } from './components/MinimalMotionLab';
 import { AboutPage, ContactPage, NextStudioPage } from './components/StudioPages';
 import { readStudioLocation, studioHref, STUDIO_PAGE_LABELS, type StudioPage } from './lib/studioLocation';
 
@@ -71,17 +71,6 @@ function writeStudioLocation(page: StudioPage, mode: StudioMode, hash = '') {
   }
 }
 
-function readSectionPosition() {
-  const line = Math.min(window.innerHeight * 0.35, 240);
-  for (const element of document.querySelectorAll<HTMLElement>('main > section[id], main > footer[id]')) {
-    const rect = element.getBoundingClientRect();
-    if (rect.top <= line && rect.bottom > line) {
-      return { id: element.id, fraction: Math.max(0, -rect.top / rect.height) };
-    }
-  }
-  return null;
-}
-
 function atHero() {
   const hero = document.querySelector<HTMLElement>('[data-hero]');
   return Boolean(hero && hero.getBoundingClientRect().top >= -hero.offsetHeight * 0.14);
@@ -97,7 +86,6 @@ export const App: React.FC = () => {
       && ['', '#home'].includes(window.location.hash),
   );
   const [modeWipe, setModeWipe] = useState<ModeWipe | null>(null);
-  const transitionPosition = useRef<ReturnType<typeof readSectionPosition>>(null);
   const introPending = useRef(true);
   const entryLocked = entryOpen || switchLoading || modeWipe !== null || pageMotion !== null;
   const [initialSpace] = useState(loadSpaceState);
@@ -141,15 +129,15 @@ export const App: React.FC = () => {
 
   const changeMode = useCallback((next: StudioMode) => {
     if (entryLocked || next === mode) return;
-    transitionPosition.current = readSectionPosition();
     setModeWipe({ target: next, phase: 'cover' });
   }, [entryLocked, mode]);
 
   function advanceModeWipe() {
     if (modeWipe?.phase === 'cover') {
-      writeStudioLocation(page, modeWipe.target, window.location.hash);
+      writeStudioLocation(page, modeWipe.target);
       if (modeWipe.target === 'play' && !reduceMotion) setSwitchLoading(true);
-      introPending.current = modeWipe.target === 'play';
+      introPending.current = page === 'home' && modeWipe.target === 'play';
+      setDualityProgress(0);
       setMode(modeWipe.target);
       setModeWipe({ ...modeWipe, phase: 'hold' });
     } else if (modeWipe?.phase === 'reveal') {
@@ -163,13 +151,8 @@ export const App: React.FC = () => {
   }, [entryLocked]);
 
   useLayoutEffect(() => {
-    if (modeWipe?.phase !== 'hold') return;
-    const position = transitionPosition.current;
-    transitionPosition.current = null;
-    const section = position && document.getElementById(position.id);
-    if (section && position) {
-      const rect = section.getBoundingClientRect();
-      window.scrollTo({ top: window.scrollY + rect.top + rect.height * position.fraction, behavior: 'instant' });
+    if (modeWipe?.phase === 'hold') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, [modeWipe]);
 
@@ -607,14 +590,17 @@ export const App: React.FC = () => {
 
               <ManifestoSection />
 
-              <DualitySection
-                mode={mode}
-                reducedMotion={reduceMotion}
-                stageReady={stageReady}
-                progress={dualityProgress}
-                onProgress={setDualityProgress}
-                onMode={changeMode}
-              />
+              {mode === 'quiet' ? (
+                <MinimalMarquee />
+              ) : (
+                <DualitySection
+                  reducedMotion={reduceMotion}
+                  stageReady={stageReady}
+                  progress={dualityProgress}
+                  onProgress={setDualityProgress}
+                  onMode={changeMode}
+                />
+              )}
 
               <CraftView
                 mode={mode}
@@ -622,8 +608,6 @@ export const App: React.FC = () => {
                 requestedProjectId={requestedProjectId}
                 onClearRequestedProject={clearRequestedProject}
               />
-
-              {mode === 'quiet' && <MinimalMotionLab reducedMotion={reduceMotion} />}
 
               <CapabilitiesSection onOpenProject={(id) => setRequestedProjectId(id)} />
 

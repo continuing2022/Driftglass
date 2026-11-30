@@ -459,15 +459,35 @@ export function ManifestoSection() {
   );
 }
 
+const MARQUEE_ITEMS = ['作品 CRAFT', '手记 NOTES', '理念 ABOUT', '联系 CONTACT', 'MAKE', 'BREAK', 'REPEAT'];
+const MARQUEE_ROW = [...MARQUEE_ITEMS, ...MARQUEE_ITEMS];
+
+export function MinimalMarquee() {
+  return (
+    <div className="minimal-marquee" aria-hidden="true">
+      <div className="minimal-marquee__track">
+        {[0, 1].map((copy) => (
+          <div className="minimal-marquee__row" key={copy}>
+            {MARQUEE_ROW.map((item, index) => (
+              <span className="minimal-marquee__item" key={index}>
+                <span className="minimal-marquee__star">✶</span>
+                {item}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DualitySection({
-  mode,
   reducedMotion,
   stageReady,
   progress,
   onProgress,
   onMode,
 }: {
-  mode: StudioMode;
   reducedMotion: boolean;
   stageReady: boolean;
   progress: number;
@@ -475,11 +495,11 @@ export function DualitySection({
   onMode: (mode: StudioMode) => void;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
-  const stickyActive = mode === 'play' && !reducedMotion;
+  const stickyActive = !reducedMotion;
 
   useEffect(() => {
     if (!stickyActive) {
-      onProgress(mode === 'play' ? 0.85 : 0.12);
+      onProgress(0.85);
       return;
     }
 
@@ -506,7 +526,7 @@ export function DualitySection({
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [stickyActive, mode, onProgress]);
+  }, [stickyActive, onProgress]);
 
   const p = progress;
   const transition = stickyActive ? Math.max(0, Math.min(1, (p - 0.15) / 0.7)) : p;
@@ -516,7 +536,7 @@ export function DualitySection({
   const chaosOpacity = 0.15 + blend * 0.85;
   const chaosScale = 0.86 + blend * 0.14;
   const chaosRotate = -blend * 4.1;
-  const showCssBlob = !stageReady || mode === 'quiet' || reducedMotion;
+  const showCssBlob = !stageReady || reducedMotion;
 
   return (
     <section

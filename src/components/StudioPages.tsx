@@ -114,8 +114,8 @@ export function ContactPage({ mode, reducedMotion }: { mode: StudioMode; reduced
   const scrollTimer = useRef(0);
   const feedbackTimer = useRef(0);
   const burstTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(scrollTimer.current), [mode]);
   useEffect(() => () => {
-    window.clearTimeout(scrollTimer.current);
     window.clearTimeout(feedbackTimer.current);
     window.clearTimeout(burstTimer.current);
   }, []);
