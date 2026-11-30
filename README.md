@@ -2,10 +2,9 @@
 
 Continuing 的个人站点，使用 React、TypeScript、Vite 和 Tailwind CSS。作品区的应用预览在浏览器中运行。
 
-- **首页** 展示精选作品、近期笔记和足迹。
+- **首页** 介绍 Continuing 的开发方向，可直接体验 Foliora、FoodNote 和 Stomplike。
 - **笔记** 支持分类筛选，按标题、摘要或标签搜索，打开关联笔记，以及新增、编辑和置顶。
-- **作品** 展示 CuproAgent & CuproExpress、Dailo、Stomplike、Feishu-Lite-Blocks，以及进行中的实验。
-- **生活** 记录城市足迹和训练。训练三环统计最近 7 天，热力图展示过去 84 天的每日最高训练强度。新增记录会在笔记区生成关联卡片。
+- **作品** 收录 Foliora、FoodNote、Stomplike、Feishu Lite Blocks、Dailo 和 Engineering Agent Skills。
 
 ## 本地运行
 
@@ -18,11 +17,23 @@ npm run preview
 
 静态站点的产物位于 `dist/`。在 GitHub 仓库中打开 **Actions → Deploy to GitHub Pages**，选择 `main` 分支并运行工作流即可发布。工作流会根据 Pages 设置指定资源基础路径。本地构建 GitHub Pages 仓库子路径版本时，可运行 `npm run build -- --base=/Driftglass/`。
 
+## 接入 Web 作品实站
+
+在 `.env.local` 中为 Foliora 设置 `VITE_FOLIORA_DEMO_URL`，为 Stomplike 设置 `VITE_STOMPLIKE_DEMO_URL`。使用 GitHub Pages 发布作品集时，在 GitHub Actions Variables 配置同名变量，然后运行部署工作流。生产地址使用 HTTPS。变量留空时，访客会打开可点击的站内演示。
+
+项目服务器在 `Content-Security-Policy` 的 `frame-ancestors` 中允许作品集的 origin，并检查响应里的 `X-Frame-Options` 是否会阻止嵌入。Foliora 的地址宜指向公开的访客演示页，访客可以直接点开示例问答。Web 舞台也提供新窗口入口。
+
+跨域项目可以用 `Access-Control-Expose-Headers: Content-Security-Policy, X-Frame-Options` 让作品集检查嵌入限制。如果项目接入消息桥，可以在 `src/data/projects.ts` 设置 `requireReadyMessage: true`，目标页收到 `continuing:preview:ping` 后，通过 `postMessage` 回复 `continuing:preview:ready`。目标页内按 Esc 时发送 `continuing:preview:escape`，让作品集恢复交互遮罩。目标页应校验消息来自作品集，并使用作品集的明确 origin。浏览器未暴露失败原因时，访客可以用舞台下方的「无法显示？」返回封面。
+
+## 替换作品素材
+
+在 `src/data/projects.ts` 更新移动作品的 `demoVideo` 和 `screenshots`。数组第 3 项是主机位，其余四项依次位于两侧。FoodNote 的录屏和日历、每日回顾截图位于 `src/assets/resource/`。拿到四餐记录或风格插画的素材后，将图片放在同一目录并导入，再用 `{ title, src, alt }` 替换对应的 `mock` 配置。Dailo 的实机截图来自 `public/shots/dailo/`。Web 作品可在同一份配置里设置 `coverImage`，用于未部署或无法嵌入时的预览。
+
 未配置 Supabase 时，网页编辑和阅读状态保存在当前浏览器。可从站点设置导出或恢复本地 JSON 快照。
 
 ## 启用云端笔记
 
-前端可继续部署到 GitHub Pages。Supabase Postgres 保存笔记，Supabase Auth 提供站长登录。数据库权限仅允许站长编辑或查看草稿，访客可以读取公开笔记。阅读状态、旅行足迹和训练记录仍保存在各自浏览器中。
+前端可继续部署到 GitHub Pages。Supabase Postgres 保存笔记，Supabase Auth 提供站长登录。数据库权限仅允许站长编辑或查看草稿，访客可以读取公开笔记。阅读状态保存在各自浏览器中。
 
 1. 在 Supabase 创建项目，在 SQL Editor 运行 [supabase/schema.sql](supabase/schema.sql)。如果项目曾使用旧建表脚本，重新运行本文件后也需要执行下一步，绑定站长账号的 UID。
 2. 在 **Authentication → Users** 创建邮箱和密码账号，确认邮箱。将下方示例 UUID 和邮箱替换为这位已创建用户的 UID 和邮箱，在 SQL Editor 中登记站长。这个站点只需要站长登录，可关闭新用户注册。

@@ -62,24 +62,33 @@ export interface WorkoutRecord {
   intensity: 1 | 2 | 3 | 4;
 }
 
-export interface CraftProject {
-  id: string;
+interface CraftProjectInfo {
+  id: 'foliora' | 'foodnote' | 'stomplike' | 'feishu-blocks' | 'dailo' | 'agent-skills';
   title: string;
   subtitle: string;
-  tier: 'flagship' | 'wip';
-  statusBadge: string;
   domain: string;
   description: string;
   highlights: string[];
   techStack: string[];
   repoUrls: { label: string; url: string }[];
-  liveUrl?: string;
-  liveLabel?: string;
-  interactiveDemo?:
-    | 'cupro-rag'
-    | 'dailo-widget'
-    | 'shiguang-journal'
-    | 'stomplike-canvas'
-    | 'feishu-slash';
-  accentGradient: string;
+  experienceLabel: string;
 }
+
+export type CraftScreenshot =
+  | { title: string; src: string; alt: string }
+  | { title: string; mock: 'journal' | 'illustration' };
+
+export type WebCraftProject = CraftProjectInfo & {
+  type: 'web';
+  iframeUrl?: string;
+  coverImage?: { src: string; alt: string };
+  requireReadyMessage?: boolean;
+};
+
+export type MobileCraftProject = CraftProjectInfo & {
+  type: 'mobile';
+  demoVideo?: string;
+  screenshots: [CraftScreenshot, CraftScreenshot, CraftScreenshot, CraftScreenshot, CraftScreenshot];
+};
+
+export type CraftProject = WebCraftProject | MobileCraftProject;

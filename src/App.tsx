@@ -2,26 +2,20 @@ import React, { useState, useEffect, useCallback, useMemo, useRef, useSyncExtern
 import type {
   KnowledgeCard,
   SpaceCard,
-  CityFootprint,
-  WorkoutRecord,
 } from './types/space';
-import { CRAFT_PROJECTS } from './data/curatedData';
 import { FloatingDock } from './components/FloatingDock';
 import { NotesView } from './components/NotesView';
-import { PosterHome } from './components/PosterHome';
-import { NowBoard } from './components/NowBoard';
 import { Marquee } from './components/ChapterOpener';
+import { resolveProjectAnchor } from './data/projects';
 import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
-import { BUILT_IN_CARDS, BUILT_IN_IDS, isLocalLifeCard } from './lib/noteMigration';
+import { BUILT_IN_CARDS, BUILT_IN_IDS, isLegacyTravelNote, isLocalLifeCard } from './lib/noteMigration';
 import { useCloudNotes } from './lib/useCloudNotes';
 import type { NoteVisibility } from './lib/cloudNotes';
 import { NotesAdminDialog } from './components/NotesAdminDialog';
 
 import { CraftView } from './components/CraftView';
-import { TravelJournal } from './components/TravelJournal';
-import { WorkoutLog } from './components/WorkoutLog';
 
 const CardDetailModal = lazy(() =>
   import('./components/CardDetailModal').then(({ CardDetailModal }) => ({
@@ -55,7 +49,6 @@ export const App: React.FC = () => {
   const [storageError, setStorageError] = useState(initialSpace.error);
   const [backupMessage, setBackupMessage] = useState('');
   const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion);
-  const [linkedFootprint, setLinkedFootprint] = useState<{ id: string }>();
   const cloud = useCloudNotes();
   const [adminOpen, setAdminOpen] = useState(false);
 
@@ -63,10 +56,11 @@ export const App: React.FC = () => {
     function followLegacyLink() {
       const link = readLegacyLink();
       if (link?.section === 'work') {
-        document.getElementById(`project-${link.id}`)?.scrollIntoView();
-      } else if (link?.section === 'life') {
-        document.getElementById('life')?.scrollIntoView();
-        setLinkedFootprint({ id: link.id });
+        document.getElementById(resolveProjectAnchor(`project-${link.id}`))?.scrollIntoView();
+      } else {
+        const anchor = window.location.hash.slice(1);
+        const target = resolveProjectAnchor(anchor);
+        if (anchor !== target) document.getElementById(target)?.scrollIntoView();
       }
     }
     const initialScroll = requestAnimationFrame(() => {
@@ -74,7 +68,7 @@ export const App: React.FC = () => {
         followLegacyLink();
         return;
       }
-      const target = document.getElementById(window.location.hash.slice(1));
+      const target = document.getElementById(resolveProjectAnchor(window.location.hash.slice(1)));
       target?.scrollIntoView({ behavior: 'instant' });
     });
     window.addEventListener('hashchange', followLegacyLink);
@@ -120,8 +114,11 @@ export const App: React.FC = () => {
         mergedMap.set(id, customCard);
       }
     }
-    return Array.from(mergedMap.values());
-  }, [cloud.enabled, cloud.records, persisted.customOrEditedCards, persisted.deletedCardIds]);
+    const legacyWorkoutCards = new Set(persisted.workouts.map((workout) => `card-${workout.id}`));
+    return Array.from(mergedMap.values()).filter((card) =>
+      !isLegacyTravelNote(card) && !legacyWorkoutCards.has(card.id)
+    );
+  }, [cloud.enabled, cloud.records, persisted.customOrEditedCards, persisted.deletedCardIds, persisted.workouts]);
 
   const cardsById = useMemo(() => new Map(allCards.map((card) => [card.id, card])), [allCards]);
   const drafts = useMemo(() => [...cloud.records.values()]
@@ -158,28 +155,6 @@ export const App: React.FC = () => {
     [recentNotes]
   );
   const readIds = useMemo(() => new Set(persisted.readCardIds), [persisted.readCardIds]);
-  const latestNote = useMemo(
-    () => recentNotes.find((card) => card.category !== 'life') ?? recentNotes[0],
-    [recentNotes]
-  );
-  const latestFootprint = useMemo(
-    () => [...persisted.footprints].sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))[0],
-    [persisted.footprints]
-  );
-  const latestWorkout = useMemo(
-    () => [...persisted.workouts].sort((a, b) => b.date.localeCompare(a.date))[0],
-    [persisted.workouts]
-  );
-  const siteCounts = useMemo(
-    () => ({
-      projects: CRAFT_PROJECTS.length,
-      notes: allCards.filter((card) => card.category !== 'life').length,
-      cities: new Set(persisted.footprints.map((fp) => fp.city)).size,
-      workouts: persisted.workouts.length,
-    }),
-    [allCards, persisted.footprints, persisted.workouts]
-  );
-
   const handleSelectCard = useCallback((card: SpaceCard) => {
     setSelectedCardId(card.id);
     setPersisted((prev) =>
@@ -243,104 +218,6 @@ export const App: React.FC = () => {
     }
   }
 
-  const handleSaveFootprint = useCallback(
-    (fp: CityFootprint) => {
-      const existing = persisted.footprints.some((item) => item.id === fp.id);
-      const id = `card-${fp.id}`;
-      const oldCard = persisted.customOrEditedCards[id];
-      const footprints = existing
-        ? persisted.footprints.map((item) => (item.id === fp.id ? fp : item))
-        : [fp, ...persisted.footprints];
-      const next = { ...persisted, footprints };
-      if (!existing || oldCard) {
-        const coordinates = `${fp.lat}°, ${fp.lng}°`;
-        const angle = Math.random() * Math.PI * 2;
-        const lifeCard: KnowledgeCard = {
-          ...(oldCard ?? {
-            id,
-            category: 'life',
-            depth: 1,
-            x: Math.round(Math.cos(angle) * 260),
-            y: Math.round(Math.sin(angle) * 190),
-            relatedIds: [],
-            source: 'pulse',
-            pinnedRecommend: true,
-          }),
-          title: `📍 ${fp.city} · ${fp.vibeTag}`,
-          summary: [coordinates, fp.weather, fp.note].filter(Boolean).join(' · '),
-          content: fp.note,
-          tags: ['足迹', fp.city, fp.vibeTag],
-          updatedAt: localDateKey(),
-          meta: { ...oldCard?.meta, coordinates },
-        };
-        next.customOrEditedCards = { ...persisted.customOrEditedCards, [id]: lifeCard };
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      lastSaved.current = next;
-      setStorageError('');
-      setPersisted(next);
-    },
-    [persisted]
-  );
-
-  const handleDeleteFootprint = useCallback((id: string) => {
-    setPersisted((prev) => {
-      const cardId = `card-${id}`;
-      const customOrEditedCards = { ...prev.customOrEditedCards };
-      delete customOrEditedCards[cardId];
-      return {
-        ...prev,
-        footprints: prev.footprints.filter((f) => f.id !== id),
-        customOrEditedCards,
-        readCardIds: prev.readCardIds.filter((readId) => readId !== cardId),
-      };
-    });
-  }, []);
-
-  const handleAddWorkout = useCallback((wk: WorkoutRecord) => {
-    const angle = Math.random() * Math.PI * 2;
-    const prefix = wk.type === 'strength' ? '🏋️' : wk.type === 'run' ? '🏃' : '⚡';
-    const wkCard: KnowledgeCard = {
-      id: `card-${wk.id}`,
-      title: `${prefix} ${wk.title}`,
-      summary: `${wk.primaryMetric} · ${wk.durationMin}min (${wk.calories} kcal) — ${wk.feeling}`,
-      content: `### ${prefix} ${wk.title}\n\n- **核心表现**：\`${wk.primaryMetric}\`\n- **时长 / 消耗**：\`${wk.durationMin} min · ${wk.calories} kcal\`\n- **日期**：\`${wk.date}\`\n\n${wk.feeling}`,
-      category: 'life',
-      depth: 1,
-      x: Math.round(Math.cos(angle) * 280),
-      y: Math.round(Math.sin(angle) * 200),
-      tags: ['运动脉冲', wk.type === 'strength' ? '健身' : '有氧'],
-      relatedIds: [],
-      updatedAt: wk.date,
-      source: 'pulse',
-      pinnedRecommend: true,
-      meta: { metric: wk.primaryMetric },
-    };
-
-    setPersisted((prev) => ({
-      ...prev,
-      workouts: [wk, ...prev.workouts],
-      customOrEditedCards: {
-        ...prev.customOrEditedCards,
-        [wkCard.id]: wkCard,
-      },
-    }));
-  }, []);
-
-  const handleDeleteWorkout = useCallback((id: string) => {
-    setPersisted((prev) => {
-      const cardId = `card-${id}`;
-      const customOrEditedCards = { ...prev.customOrEditedCards };
-      delete customOrEditedCards[cardId];
-      return {
-        ...prev,
-        workouts: prev.workouts.filter((w) => w.id !== id),
-        customOrEditedCards,
-        readCardIds: prev.readCardIds.filter((readId) => readId !== cardId),
-      };
-    });
-  }, []);
-
   const handleExportData = useCallback(() => {
     const blob = new Blob([JSON.stringify(persisted, null, 2)], {
       type: 'application/json',
@@ -381,7 +258,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleSearchShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
-      if (selectedCard || isCreateModalOpen) return;
+      if (selectedCard || isCreateModalOpen || document.querySelector('dialog[open]')) return;
       event.preventDefault();
       jumpToSearch();
     };
@@ -394,13 +271,6 @@ export const App: React.FC = () => {
     setSelectedCardId(null);
     setIsCreateModalOpen(true);
   };
-
-  const handlePickRandomNote = useCallback(() => {
-    const pool = archivedNotes.filter((card) => card.category !== 'life');
-    const source = pool.length ? pool : archivedNotes;
-    if (!source.length) return;
-    handleSelectCard(source[Math.floor(Math.random() * source.length)]);
-  }, [archivedNotes, handleSelectCard]);
 
   return (
     <div className="site-shell">
@@ -424,16 +294,6 @@ export const App: React.FC = () => {
       )}
 
       <main>
-        <PosterHome />
-        <NowBoard
-          latestNote={latestNote}
-          latestFootprint={latestFootprint}
-          latestWorkout={latestWorkout}
-          counts={siteCounts}
-          onOpenNote={handleSelectCard}
-          onPickRandomNote={handlePickRandomNote}
-        />
-        <Marquee items={['MAKE', 'BREAK', 'REPEAT', '作品 CRAFT', '笔记 NOTES', '旅行 ATLAS', '总结 ALMANAC']} />
         <CraftView reduceMotion={reduceMotion} />
         <NotesView
           cards={archivedNotes}
@@ -451,19 +311,6 @@ export const App: React.FC = () => {
           onSelectCard={handleSelectCard}
           onCreateNote={canCreateNote ? openCreateNote : undefined}
         />
-        <TravelJournal
-          footprints={persisted.footprints}
-          linkedFootprint={linkedFootprint}
-          reduceMotion={reduceMotion}
-          onSave={handleSaveFootprint}
-          onDelete={handleDeleteFootprint}
-        />
-        <WorkoutLog
-          workouts={persisted.workouts}
-          counts={siteCounts}
-          onAddWorkout={handleAddWorkout}
-          onDeleteWorkout={handleDeleteWorkout}
-        />
       </main>
 
       <Marquee
@@ -478,7 +325,7 @@ export const App: React.FC = () => {
               <span>CONTINUING.</span>
             </p>
             <p className="site-footer-lead">
-              还在做、还在写、还在路上。想聊聊项目或一起折腾点什么，GitHub 上见。
+              还在做，也还在写。想聊聊项目或一起做点什么，GitHub 上见。
             </p>
             <a
               href="https://github.com/continuing2022"
@@ -494,8 +341,6 @@ export const App: React.FC = () => {
             <span className="site-footer-label">INDEX // 目录</span>
             <a href="#work"><b>01</b> 作品 <em>CRAFT</em></a>
             <a href="#notes"><b>02</b> 笔记 <em>NOTES</em></a>
-            <a href="#life"><b>03</b> 旅行 <em>ATLAS</em></a>
-            <a href="#pulse"><b>04</b> 总结 <em>ALMANAC &amp; PULSE</em></a>
           </nav>
         </div>
 

@@ -1,0 +1,201 @@
+#selected-work { scroll-margin-top: 94px; }
+
+.poster-project { cursor: pointer; }
+.poster-project:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 5px;
+  box-shadow: 7px 7px var(--ink);
+}
+.poster-project:active { transform: translate(2px, 2px); box-shadow: 2px 2px var(--ink); }
+.poster-project-caption > svg { flex-shrink: 0; transition: transform .18s; }
+.poster-project:hover .poster-project-caption > svg,
+.poster-project:focus-visible .poster-project-caption > svg { transform: translateX(3px); }
+
+.poster-project-art[data-project="foliora"] {
+  background: radial-gradient(#35247180 .8px, transparent 1.2px) 0 0 / 6px 6px, var(--periwinkle);
+}
+.poster-chat-cover {
+  display: grid;
+  gap: 11px;
+  width: min(72%, 250px);
+  border: 2px solid var(--ink);
+  padding: 12px;
+  background: var(--stock);
+  box-shadow: 6px 6px var(--deep-blue);
+  transform: rotate(-5deg);
+}
+.poster-chat-cover > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 6px;
+  font: 800 13px var(--font-mono);
+}
+.poster-chat-cover i { width: 73%; height: 6px; border-radius: 4px; background: var(--periwinkle); }
+.poster-chat-cover i:nth-child(2) { justify-self: end; width: 54%; background: var(--pink); }
+.poster-chat-cover i:last-child { width: 43%; }
+
+.poster-project-art[data-project="foodnote"] {
+  background: radial-gradient(#a75c4248 .75px, transparent 1px) 0 0 / 6px 6px, var(--sand);
+}
+.poster-food-cover {
+  display: grid;
+  gap: 6px;
+  width: min(49%, 144px);
+  border: 1.5px solid var(--ink);
+  padding: 7px;
+  background: var(--stock);
+  box-shadow: 5px 5px var(--ink);
+  transform: rotate(8deg);
+}
+.poster-food-cover img {
+  position: static;
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 1.35;
+  height: auto;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.poster-food-cover > span { display: flex; gap: 5px; align-items: center; font-size: 11px; font-weight: 800; }
+
+.craft-preview-dialog-shell.is-demo { width: min(700px, calc(100vw - 28px)); }
+.craft-preview-dialog-shell[open] .craft-preview-dialog { animation: preview-enter .22s ease-out both; }
+@keyframes preview-enter {
+  from { opacity: 0; transform: translateY(8px) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+.craft-preview-dialog .note-dialog-head { flex-shrink: 0; }
+.craft-preview-actions button:disabled { opacity: .6; }
+.craft-preview-skeleton {
+  min-height: 180px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  border: 1.5px solid var(--ink);
+  padding: 18px;
+  background: var(--stock);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+.craft-preview-skeleton > div { display: grid; gap: 8px; width: min(260px, 100%); }
+.craft-preview-skeleton i {
+  height: 9px;
+  border-radius: 6px;
+  background: var(--periwinkle);
+  animation: preview-wait .8s ease-in-out alternate infinite;
+}
+.craft-preview-skeleton i:nth-child(2) { width: 75%; animation-delay: .12s; }
+.craft-preview-skeleton i:last-child { width: 54%; animation-delay: .24s; }
+@keyframes preview-wait { to { opacity: .35; } }
+
+.project-demo { display: grid; align-content: start; gap: 12px; min-width: 0; padding: clamp(14px, 3vw, 22px); }
+.project-demo h3 { font: 900 clamp(20px, 4vw, 28px)/1.15 var(--font-display); }
+.project-demo h4 { font-size: 15px; font-weight: 850; }
+.project-demo-hint, .project-demo details p { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.project-demo details { margin-top: 0; }
+.project-demo details p { margin-top: 8px; }
+.demo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 13px; }
+.demo-document, .demo-prompt, .demo-answer {
+  border: 1px solid var(--ink);
+  padding: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.demo-document { background: var(--paper); }
+.demo-prompt { justify-self: end; background: var(--periwinkle); }
+.demo-answer { min-height: 96px; background: var(--stock); }
+.demo-answer small { display: block; margin-top: 6px; color: var(--blue); }
+
+.phone-demo { width: 100%; border: 2px solid var(--ink); border-radius: 20px; background: var(--stock); }
+.foodnote-demo { max-width: 390px; margin-inline: auto; }
+.foodnote-demo .stage-seg-group { justify-self: start; }
+.foodnote-demo > .craft-repo-btn { justify-self: start; }
+.foodnote-preview, .foodnote-calendar {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 225px;
+  border: 1px solid var(--ink);
+  padding: 10px;
+  background: var(--paper);
+  text-align: center;
+  font-size: 13px;
+}
+.foodnote-photo {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 750;
+}
+.foodnote-photo img { width: min(100%, 219px); height: auto; border: 1px solid var(--ink); }
+.foodnote-photo[data-styled] {
+  padding: 7px;
+  border: 1px solid var(--ink);
+  background: #fff9e0;
+  box-shadow: 3px 3px var(--ink);
+  animation: preview-enter .32s ease-out both;
+}
+.foodnote-photo[data-styled] img { filter: sepia(.26) saturate(.86) contrast(.83) brightness(1.17); }
+.foodnote-calendar .stage-habit-row { width: 100%; display: flex; justify-content: center; gap: 8px; }
+.foodnote-calendar h4 small { color: var(--blue); }
+.dailo-demo-layout { display: grid; grid-template-columns: 1.1fr 1fr; align-items: start; gap: 16px; }
+.dailo-demo-progress { appearance: none; width: 100%; height: 9px; border: 1px solid var(--ink); background: var(--paper); }
+.dailo-demo-progress::-webkit-progress-bar { background: var(--paper); }
+.dailo-demo-progress::-webkit-progress-value { background: var(--blue); transition: width .18s ease-out; }
+.dailo-demo-progress::-moz-progress-bar { background: var(--blue); }
+.dailo-demo-layout .stage-dailo-list { margin-block: 0; }
+.dailo-demo-layout .stage-checkbox[data-checked] svg { animation: preview-enter .16s ease-out both; }
+.dailo-widget-demo { border: 1.5px solid var(--ink); padding: 14px; background: var(--periwinkle); }
+.dailo-widget-demo .stage-seg-group { justify-self: start; }
+.dailo-widget-sample {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  border: 1.5px solid var(--ink);
+  border-radius: 15px;
+  padding: 14px;
+  background: var(--stock);
+  box-shadow: 3px 3px var(--ink);
+  font-size: 13px;
+  animation: preview-enter .18s ease-out both;
+}
+.dailo-widget-sample[data-size="小"] { width: 92px; min-height: 92px; align-content: center; }
+.dailo-widget-sample strong { color: var(--blue); font-size: 23px; }
+.dailo-widget-sample ul { margin: 0; padding: 0; list-style: none; }
+.dailo-widget-sample li { margin-top: 4px; }
+
+.stomp-demo .stage-stomp-frame { width: min(100%, 420px); justify-self: center; }
+.demo-field { display: grid; gap: 5px; font-size: 13px; font-weight: 750; }
+.demo-field textarea { width: 100%; padding: 9px; border: 1.5px solid var(--ink); background: var(--stock); font: 13px/1.6 var(--font-mono); resize: vertical; }
+.demo-markdown-preview { display: grid; gap: 13px; min-height: 80px; border-top: 1px solid var(--ink); padding-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.demo-markdown-preview p { white-space: pre-wrap; }
+
+@media (max-width: 700px) {
+  #selected-work { scroll-margin-top: 112px; }
+  .craft-preview-body { padding: 12px; }
+  .craft-preview-dialog .note-dialog-head { flex-wrap: wrap; gap: 9px; }
+  .craft-preview-actions { margin-left: auto; flex-wrap: wrap; }
+  .craft-preview-actions .note-tool-btn span { display: inline; }
+}
+@media (max-width: 540px) {
+  .dailo-demo-layout { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .craft-preview-dialog-shell[open] .craft-preview-dialog,
+  .craft-preview-skeleton i,
+  .foodnote-photo[data-styled],
+  .dailo-widget-sample,
+  .dailo-demo-layout .stage-checkbox[data-checked] svg { animation: none; }
+  .poster-project:hover, .poster-project:focus-visible, .poster-project:active,
+  .poster-project:hover .poster-project-caption > svg, .poster-project:focus-visible .poster-project-caption > svg { transform: none; }
+}

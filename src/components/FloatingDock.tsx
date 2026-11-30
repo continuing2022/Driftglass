@@ -12,8 +12,6 @@ interface FloatingDockProps {
 const NAV_CHAPTERS = [
   { id: 'work', num: '01', label: '作品' },
   { id: 'notes', num: '02', label: '笔记' },
-  { id: 'life', num: '03', label: '旅行' },
-  { id: 'pulse', num: '04', label: '总结' },
 ] as const;
 
 export function FloatingDock({
@@ -62,8 +60,8 @@ export function FloatingDock({
         }
         if (bestId) {
           setActiveSection(bestId);
-        } else if ((visibleRatios.get('selected-work') ?? 0) > 0) {
-          setActiveSection('home');
+        } else {
+          setActiveSection((visibleRatios.get('selected-work') ?? 0) > 0 ? 'work' : 'home');
         }
       },
       { threshold: [0, 0.15, 0.35, 0.6], rootMargin: '-76px 0px -25% 0px' }

@@ -1,4 +1,3 @@
-import { INITIAL_FOOTPRINTS, INITIAL_WORKOUTS } from '../data/curatedData';
 import type { AmbientMood, CityFootprint, KnowledgeCard, WorkoutRecord } from '../types/space';
 
 export const STORAGE_KEY = 'continuing.spatial.os.v1';
@@ -7,6 +6,7 @@ export interface PersistedSpaceState {
   customOrEditedCards: Record<string, KnowledgeCard>;
   deletedCardIds: string[];
   readCardIds: string[];
+  /** Retained for compatibility with existing local snapshots. */
   footprints: CityFootprint[];
   workouts: WorkoutRecord[];
   mood: AmbientMood;
@@ -16,8 +16,8 @@ export const DEFAULT_PERSISTED: PersistedSpaceState = {
   customOrEditedCards: {},
   deletedCardIds: [],
   readCardIds: [],
-  footprints: INITIAL_FOOTPRINTS,
-  workouts: INITIAL_WORKOUTS,
+  footprints: [],
+  workouts: [],
   mood: 'aurora',
 };
 
@@ -120,16 +120,12 @@ export function parseSpaceSnapshot(raw: string, requireComplete = false): Persis
     const { orientation: _legacyOrientation, ...currentCard } = card;
     Object.defineProperty(cards, id, { value: currentCard, enumerable: true, configurable: true, writable: true });
   }
-  const shouldUpgradeSeedWorkouts =
-    !requireComplete &&
-    workouts.length === 5 &&
-    workouts.every((item) => /^wk-[1-5]$/.test(item.id));
   return {
     customOrEditedCards: cards,
     deletedCardIds,
     readCardIds,
     footprints,
-    workouts: shouldUpgradeSeedWorkouts ? INITIAL_WORKOUTS : workouts,
+    workouts,
     mood,
   };
 }

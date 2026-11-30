@@ -39,7 +39,7 @@ const categories = Object.keys(CATEGORY_META) as CardCategory[];
 const gridPageSize = 8;
 const listPageSize = 10;
 
-const FEATURED_ESSAY_IDS = ['cur-arch-1', 'cur-arch-2', 'cur-insp-1'];
+const FEATURED_ESSAY_IDS = ['cur-arch-1', 'cur-arch-3', 'cur-arch-2'];
 
 export function NotesView({
   cards,

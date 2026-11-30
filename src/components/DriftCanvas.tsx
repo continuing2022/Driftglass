@@ -15,7 +15,6 @@ interface DriftCanvasProps {
 const openingPositions: Record<string, { x: number; y: number; tone: string; angle: number }> = {
   'cur-arch-1': { x: -113, y: -80, tone: 'paper', angle: -6 },
   'cur-insp-1': { x: 136, y: 63, tone: 'sage', angle: 7 },
-  'cur-life-1': { x: 232, y: -119, tone: 'clay', angle: 9 },
   'cur-q1': { x: -322, y: -74, tone: 'dark', angle: -10 },
   'obs-2': { x: -167, y: 135, tone: 'ink', angle: 4 },
   'obs-3': { x: 387, y: 122, tone: 'dark', angle: -8 },

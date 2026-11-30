@@ -13,6 +13,10 @@ export function isLocalLifeCard(card: SpaceCard) {
   return card.source === 'pulse' && card.id.startsWith('card-') && !BUILT_IN_IDS.has(card.id);
 }
 
+export function isLegacyTravelNote({ id }: SpaceCard) {
+  return id.startsWith('cur-life-') || id.startsWith('legacy-cur-life-') || id.startsWith('card-fp-');
+}
+
 export async function builtInNotesForImport(): Promise<KnowledgeCard[]> {
   const { default: generatedBodies } = await import('../data/generatedCardContent.json');
   const bodies: Readonly<Record<string, string | undefined>> = generatedBodies;
@@ -26,7 +30,7 @@ export async function builtInNotesForImport(): Promise<KnowledgeCard[]> {
 export function legacyNotesForImport(snapshot: PersistedSpaceState) {
   const deleted = new Set(snapshot.deletedCardIds);
   const cards = Object.values(snapshot.customOrEditedCards)
-    .filter((card) => !deleted.has(card.id) && !isLocalLifeCard(card));
+    .filter((card) => !deleted.has(card.id) && !isLocalLifeCard(card) && !isLegacyTravelNote(card));
   const ids = new Map(cards.map((card) => [card.id, BUILT_IN_IDS.has(card.id) ? `legacy-${card.id}` : card.id]));
   return cards.map((card) => ({
     ...card,
