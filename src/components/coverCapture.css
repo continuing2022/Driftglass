@@ -1,0 +1,17 @@
+body:has(.cover-capture)::after {
+  display: none;
+}
+
+.cover-capture {
+  width: max-content;
+  background: var(--ink);
+}
+
+.cover-capture [data-capture] {
+  width: 1600px;
+  height: 1000px;
+}
+
+.cover-capture .work-cover {
+  height: 100%;
+}

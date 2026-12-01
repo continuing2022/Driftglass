@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { studioHref, type StudioMode, type StudioPage } from '../lib/studioLocation';
+import { STUDIO_PAGE_LABELS, studioHref, type StudioMode, type StudioPage } from '../lib/studioLocation';
 
-const NAV_SECTIONS = [
-  { id: 'home', n: '01', label: '首页' },
-  { id: 'about', n: '02', label: '理念' },
-  { id: 'work', n: '03', label: '作品' },
-  { id: 'notes', n: '04', label: '手记' },
-  { id: 'contact', n: '05', label: '联系' },
-] as const;
+const NAV_PAGES: StudioPage[] = ['home', 'work', 'notes'];
 
 export function StudioNavigation({
   mode,
@@ -43,18 +37,23 @@ export function StudioNavigation({
     return () => window.removeEventListener('keydown', onEscape);
   }, [open]);
 
-  function destination(id: (typeof NAV_SECTIONS)[number]['id']) {
-    return id === 'notes' ? { page: 'home' as const, hash: '#notes' } : { page: id, hash: '' };
-  }
-
-  function follow(event: React.MouseEvent<HTMLAnchorElement>, id: (typeof NAV_SECTIONS)[number]['id']) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  function follow(event: React.MouseEvent<HTMLAnchorElement>, target: StudioPage) {
+    if (!isStudioLinkClick(event)) return;
     event.preventDefault();
     setOpen(false);
-    const next = destination(id);
-    onNavigate(next.page, next.hash);
+    onNavigate(target);
   }
 
+  const renderLinks = () => NAV_PAGES.map((target) => (
+    <a
+      key={target}
+      href={studioHref(target, mode)}
+      aria-current={page === target ? 'page' : undefined}
+      onClick={(event) => follow(event, target)}
+    >
+      {STUDIO_PAGE_LABELS[target]}
+    </a>
+  ));
 
   return (
     <>
@@ -73,17 +72,7 @@ export function StudioNavigation({
         </a>
 
         <nav className="nav__links" aria-label="主导航">
-          {NAV_SECTIONS.map(({ id, n, label }) => (
-            <a
-              key={id}
-              href={studioHref(destination(id).page, mode, destination(id).hash)}
-              aria-current={page === id ? 'page' : undefined}
-              onClick={(event) => follow(event, id)}
-            >
-              <i data-n={n} />
-              {label}
-            </a>
-          ))}
+          {renderLinks()}
         </nav>
 
         <div className="nav__tools">
@@ -121,39 +110,82 @@ export function StudioNavigation({
 
       <div id="mobile-menu" className="menu" aria-hidden={!open} inert={!open || undefined}>
         <nav aria-label="移动端导航">
-          {NAV_SECTIONS.map(({ id, n, label }) => (
-            <a key={id} href={studioHref(destination(id).page, mode, destination(id).hash)} onClick={(event) => follow(event, id)}>
-              <i>{n}</i>
-              {label}
-            </a>
-          ))}
+          {renderLinks()}
         </nav>
-        <p className="label">好的意外，往往发生在动手之后。</p>
       </div>
     </>
   );
 }
 
-export function StudioFooter({
-  accidents,
-  mode,
-  onRandomNote,
-  onContact,
-  onExport,
-  onImport,
-  onReset,
-  onManage,
-}: {
-  accidents: number;
-  mode: StudioMode;
-  onRandomNote: () => void;
-  onContact: () => void;
+export function isStudioLinkClick(event: React.MouseEvent) {
+  return !event.defaultPrevented && event.button === 0
+    && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+export type FooterSettingsActions = {
   onExport: () => void;
   onImport: (file: File) => void;
   onReset: () => void;
   onManage?: () => void;
-}) {
+};
+
+export function FooterSettings({ onExport, onImport, onReset, onManage }: FooterSettingsActions) {
   const fileInput = useRef<HTMLInputElement>(null);
+
+  return (
+    <details className="footer-settings">
+      <summary>站点设置</summary>
+      <div>
+        {onManage && (
+          <button type="button" onClick={onManage}>
+            笔记管理
+          </button>
+        )}
+        <button type="button" onClick={onExport}>
+          导出本地备份
+        </button>
+        <button type="button" onClick={() => fileInput.current?.click()}>
+          导入本地备份
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              window.confirm('恢复后会清除当前浏览器内的自定义笔记和阅读状态。确定恢复初始数据？')
+            ) {
+              onReset();
+            }
+          }}
+        >
+          恢复本地数据
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            if (file) onImport(file);
+            event.currentTarget.value = '';
+          }}
+        />
+      </div>
+    </details>
+  );
+}
+
+export function StudioFooter({ accidents, onNavigate, onRandomNote, settings }: {
+  accidents: number;
+  onNavigate: (page: StudioPage) => void;
+  onRandomNote: () => void;
+  settings: FooterSettingsActions;
+}) {
+  function follow(event: React.MouseEvent<HTMLAnchorElement>, page: StudioPage) {
+    if (!isStudioLinkClick(event)) return;
+    event.preventDefault();
+    onNavigate(page);
+  }
 
   return (
     <section
@@ -175,15 +207,11 @@ export function StudioFooter({
           <div className="cta__actions">
             <a
               className="btn"
-              href={studioHref('contact', mode)}
-              data-cursor="联系"
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                onContact();
-              }}
+              href="https://github.com/continuing2022"
+              target="_blank"
+              rel="noreferrer"
             >
-              聊聊你的项目 <i>→</i>
+              前往 GitHub <i aria-hidden="true">↗</i>
             </a>
             <button
               type="button"
@@ -195,9 +223,7 @@ export function StudioFooter({
             </button>
           </div>
           <p className="cta__note">
-            {mode === 'play'
-              ? '还记得顶部的立体字母吗？它们掉到这里了——去推推看，或者点击空白处再掉几个物件。'
-              : '切回顶部 Chaotic 模式，顶部的立体字母会一路掉到这里任你推着玩。'}
+            还记得顶部的立体字母吗？它们掉到这里了——去推推看，或者点击空白处再掉几个物件。
           </p>
         </div>
       </div>
@@ -210,14 +236,6 @@ export function StudioFooter({
             continuing<span>!</span>
           </a>
           <p className="foot__line">Happy accidents happen · 好的意外，往往发生在动手之后。</p>
-          <a
-            className="foot__mail"
-            href="https://github.com/continuing2022"
-            target="_blank"
-            rel="noreferrer"
-          >
-            github.com/continuing2022
-          </a>
         </div>
 
         <div className="foot__row foot__row--small">
@@ -226,8 +244,8 @@ export function StudioFooter({
             Accidents this visit: <b>{String(accidents).padStart(3, '0')}</b>
           </span>
           <span className="foot__social">
-            <a href="#work">作品</a>
-            <a href="#notes">手记</a>
+            <a href={studioHref('work', 'play')} onClick={(event) => follow(event, 'work')}>作品</a>
+            <a href={studioHref('notes', 'play')} onClick={(event) => follow(event, 'notes')}>手记</a>
             <a href="https://github.com/continuing2022/FolioraAgent" target="_blank" rel="noreferrer">
               Foliora
             </a>
@@ -237,45 +255,7 @@ export function StudioFooter({
             <a href="https://github.com/continuing2022/Dailo" target="_blank" rel="noreferrer">
               Dailo
             </a>
-            <details className="footer-settings">
-              <summary>站点设置</summary>
-              <div>
-                {onManage && (
-                  <button type="button" onClick={onManage}>
-                    笔记管理
-                  </button>
-                )}
-                <button type="button" onClick={onExport}>
-                  导出本地备份
-                </button>
-                <button type="button" onClick={() => fileInput.current?.click()}>
-                  导入本地备份
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm('恢复后会清除当前浏览器内的自定义笔记和阅读状态。确定恢复初始数据？')
-                    ) {
-                      onReset();
-                    }
-                  }}
-                >
-                  恢复本地数据
-                </button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept=".json,application/json"
-                  hidden
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    if (file) onImport(file);
-                    event.currentTarget.value = '';
-                  }}
-                />
-              </div>
-            </details>
+            <FooterSettings {...settings} />
           </span>
           <span>Made with Three.js and a little madness</span>
         </div>

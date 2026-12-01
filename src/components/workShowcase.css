@@ -1,0 +1,266 @@
+.reel--sticky {
+  --reel-item-width: min(62vw, 105.6vh);
+  --reel-end-width: min(34vw, 420px);
+  height: calc(115svh + var(--reel-distance, 0px));
+}
+
+.reel--sticky .reel__sticky {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  padding: calc(var(--nav-h) + 8px) 0 26px;
+  display: grid;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
+  align-items: center;
+  overflow: clip;
+}
+
+.reel--sticky .reel__head,
+.reel--sticky .reel__progress {
+  margin-inline: var(--gutter);
+}
+
+.reel--sticky .reel__track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6vw;
+  width: max-content;
+  padding-inline: calc((100% - var(--reel-item-width)) / 2) calc((100% - var(--reel-end-width)) / 2);
+  will-change: transform;
+}
+
+.reel--sticky .reel__item {
+  width: var(--reel-item-width);
+  flex: none;
+}
+
+.reel--sticky .reel__item--more {
+  width: var(--reel-end-width);
+}
+
+.reel--sticky .reel__more {
+  height: calc(var(--reel-item-width) / 1.6);
+  min-height: 0;
+}
+
+.reel--sticky .reel__frame {
+  aspect-ratio: 16 / 10;
+}
+
+.reel--sticky .reel__cover-inner,
+.reel--sticky .reel__cover-inner .work-cover {
+  height: 100%;
+}
+
+.gl .reel--sticky .reel__frame[data-screen-ready] .reel__cover-inner {
+  opacity: 0;
+}
+
+.reel--sticky .reel__progress {
+  width: auto;
+}
+
+@media (max-height: 680px) {
+  .reel--sticky .reel__title {
+    font-size: clamp(30px, 7vh, 50px);
+  }
+}
+
+.studio-work.studio-work--showcase {
+  padding-top: 0;
+  padding-inline: 0;
+}
+
+.work-collection.work-collection--showcase {
+  width: 100%;
+}
+
+.work-collection--showcase .work-index {
+  width: min(calc(100% - 2 * var(--gutter)), 1260px);
+  margin-inline: auto;
+}
+
+.work-hero {
+  position: relative;
+  isolation: isolate;
+  height: 100svh;
+  min-height: 30rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--nav-h) + 12px) var(--gutter) var(--gutter);
+}
+
+.work-ring {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+.work-hero[data-ring-ready] .work-ring {
+  cursor: grab;
+}
+
+.work-hero[data-ring-ready] .work-ring:active {
+  cursor: grabbing;
+}
+
+.work-hero[data-ring-ready] .work-ring[data-cursor="打开"] {
+  cursor: pointer;
+}
+
+.work-hero__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+
+.work-hero[data-ring-ready] .work-hero__canvas {
+  visibility: visible;
+}
+
+.work-hero__heading,
+.work-hero__controls,
+.work-hero__hint {
+  position: relative;
+  z-index: 2;
+}
+
+.work-hero__heading,
+.work-hero__hint {
+  pointer-events: none;
+}
+
+.work-hero__heading h1 {
+  font-size: clamp(64px, min(12vw, 17svh), 185px);
+  line-height: 0.95;
+  font-weight: 780;
+  letter-spacing: -0.06em;
+}
+
+.work-hero__heading sup {
+  margin-inline-start: 0.45em;
+  font: 550 clamp(13px, 1.5vw, 22px)/1 var(--display);
+  letter-spacing: 0;
+  vertical-align: top;
+}
+
+.work-hero__hint {
+  position: absolute;
+  right: var(--gutter);
+  top: 50%;
+  writing-mode: vertical-rl;
+  color: var(--paper);
+  font-size: 13px;
+  opacity: 0.65;
+}
+
+.work-hero__fallback {
+  position: absolute;
+  inset: 0 var(--gutter);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.work-hero__fallback button {
+  width: min(50%, 76svh);
+  overflow: hidden;
+  border-radius: 14px;
+  pointer-events: auto;
+}
+
+.work-hero__fallback .work-cover,
+.work-index__preview {
+  aspect-ratio: 16 / 10;
+}
+
+.work-index__preview {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 18px 55px #0005;
+}
+
+.work-index__preview > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.work-hero__controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: clamp(9px, 2.1vw, 30px);
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  padding-top: clamp(9px, 2vh, 20px);
+}
+
+.work-hero__caption {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px clamp(8px, 1.4vw, 20px);
+  align-items: baseline;
+}
+
+.work-hero__caption b {
+  font-size: clamp(19px, 3.6vw, 52px);
+  font-weight: 720;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+.work-hero__number,
+.work-hero__domain {
+  font-size: clamp(11px, 1.15vw, 14px);
+  opacity: 0.65;
+}
+
+.work-hero__number {
+  font-variant-numeric: tabular-nums;
+}
+
+.work-hero__domain {
+  grid-column: 2;
+}
+
+.ring-ui__btn,
+.work-hero__open {
+  min-height: 44px;
+  border: 1px solid currentColor;
+  border-radius: 99px;
+  transition: background .3s, color .3s;
+}
+
+.ring-ui__btn {
+  width: 44px;
+  font-size: 20px;
+}
+
+.work-hero__open {
+  padding-inline: clamp(14px, 2vw, 26px);
+}
+
+.work-hero__open span {
+  margin-inline-start: 0.3em;
+}
+
+.ring-ui__btn:hover,
+.work-hero__open:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+@media (max-width: 1099px) {
+  .work-hero__fallback button { width: min(62%, 76svh); }
+}
+
+@media (max-width: 699px) {
+  .work-hero__fallback button { width: min(82%, 74svh); }
+  .work-hero__controls { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .work-hero__open { grid-column: 2; justify-self: start; }
+  .work-hero__hint { top: auto; bottom: 156px; writing-mode: horizontal-tb; }
+}

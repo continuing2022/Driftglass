@@ -1,17 +1,45 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import Lenis from 'lenis';
+import { clamp, frameSeconds } from '../lib/motion';
 import type { StudioMode, StudioPage } from '../lib/studioLocation';
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function rgb(channels: [number, number, number]): string {
+type Rgb = [number, number, number];
+
+function rgb(channels: Rgb): string {
   return `rgb(${channels.map(Math.round).join(', ')})`;
 }
 
-const PAPER_RGB: [number, number, number] = [238, 235, 229]; // #eeebe5
-const INK_RGB: [number, number, number] = [14, 14, 14]; // #0e0e0e
-const RED_RGB: [number, number, number] = [255, 61, 23]; // #ff3d17
+const PAPER_RGB: Rgb = [238, 235, 229];
+const QUIET_PAPER_RGB: Rgb = [246, 244, 239];
+const INK_RGB: Rgb = [14, 14, 14];
+const RED_RGB: Rgb = [255, 61, 23];
+
+function luminance([r, g, b]: Rgb) {
+  const linear = (channel: number) => {
+    const s = Math.round(channel) / 255;
+    return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+  };
+  return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+}
+
+function contrastRatio(surface: number, text: Rgb) {
+  const l = luminance(text);
+  return (Math.max(surface, l) + .05) / (Math.min(surface, l) + .05);
+}
+
+function readableForeground(surface: number, fg: Rgb): Rgb {
+  if (contrastRatio(surface, fg) >= 4.5) return fg;
+
+  // Opposite colors cross at midtone. Prefer the palette, then use a full
+  // contrast endpoint if neither palette color can meet 4.5:1.
+  const endpoint = contrastRatio(surface, INK_RGB) > contrastRatio(surface, PAPER_RGB) ? INK_RGB : PAPER_RGB;
+  if (contrastRatio(surface, endpoint) >= 4.5) return endpoint;
+  return surface > Math.sqrt(1.05 * .05) - .05 ? [0, 0, 0] : [255, 255, 255];
+}
 
 const WORDMARK = [...'make!'];
 const CHAOTIC_TITLE = [...'Chaotic!'];
@@ -20,12 +48,18 @@ const CHOOSER_SHAPES = [
   ['ring', '64%'], ['pill', '17%'], ['star', '44%'],
 ] as const;
 
-function glyphStyles(index: number, order: readonly number[]): CSSProperties {
-  return {
+function studioEntryMode(mode?: StudioMode) {
+  return mode === 'quiet' ? 'minimal' : mode === 'play' ? 'chaotic' : undefined;
+}
+
+function glyphSequence(length: number, angle: number): CSSProperties[] {
+  const order = Array.from({ length }, (_, index) => ({ index, rank: Math.random() }))
+    .sort((a, b) => a.rank - b.rank);
+  return order.map((_, index) => ({
     '--i': index,
-    '--fall-order': order[index],
-    '--fall-angle': `${[-28, 37, -47, 21, 62, -34, 42, -53][index]}deg`,
-  } as CSSProperties;
+    '--fall-order': order.findIndex((letter) => letter.index === index),
+    '--fall-angle': `${(Math.random() * 2 - 1) * angle}deg`,
+  } as CSSProperties));
 }
 
 export function EntryExperience({
@@ -45,46 +79,108 @@ export function EntryExperience({
   const chooserRef = useRef<HTMLDivElement>(null);
   const quietRef = useRef<HTMLButtonElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
-  const orbRef = useRef<HTMLSpanElement>(null);
   const countRef = useRef<HTMLSpanElement>(null);
+  const orbRef = useRef<HTMLSpanElement>(null);
   const preparedRef = useRef(scenePrepared);
+  const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const [loaderGlyphs] = useState(() => glyphSequence(WORDMARK.length, 50));
+  const [chooserGlyphs] = useState(() => glyphSequence(CHAOTIC_TITLE.length, 60));
   preparedRef.current = scenePrepared;
 
   useEffect(() => {
+    if (phase !== 'loading') return;
+    let active = true;
     let fontsReady = !document.fonts;
-    let stopped = false;
     let frame = 0;
+    let target = 12;
     let displayed = 0;
     const start = performance.now();
     const minimum = reducedMotion ? 200 : 1100;
-    void document.fonts?.ready.then(() => { fontsReady = true; });
+    void document.fonts?.ready.then(() => { fontsReady = true; }, () => { fontsReady = true; });
 
     function update(now: number) {
-      if (stopped) return;
-      const elapsed = now - start;
-      const ready = (fontsReady && preparedRef.current && elapsed >= minimum) || elapsed >= 5000;
-      const target = ready ? 100 : preparedRef.current ? 92 : fontsReady ? 45 : 12;
-      displayed += (target - displayed) * (ready ? 0.24 : 0.07);
-      const number = ready && displayed > 99.45 ? 100 : Math.min(99, Math.round(displayed));
-      if (countRef.current) countRef.current.textContent = String(number).padStart(3, '0');
-      if (number === 100) {
-        setPhase('releasing');
-        return;
-      }
-      frame = requestAnimationFrame(update);
+      if (!active) return;
+      if (fontsReady) target = Math.max(target, 45);
+      if (preparedRef.current) target = Math.max(target, 92);
+      // A failed or indefinitely slow scene may still hand off to the static site.
+      if ((fontsReady && preparedRef.current && now - start >= minimum) || now - start >= 5000) target = 100;
+      displayed = Math.min(target, displayed + (target - displayed) * .08 + .15);
+      if (countRef.current) countRef.current.textContent = String(Math.round(displayed)).padStart(3, '0');
+      if (displayed >= 99.5) setPhase('releasing');
+      else frame = requestAnimationFrame(update);
     }
 
     frame = requestAnimationFrame(update);
     return () => {
-      stopped = true;
+      active = false;
       cancelAnimationFrame(frame);
     };
-  }, [reducedMotion]);
+  }, [phase, reducedMotion]);
+
+  useEffect(() => {
+    if (!chooseMode || picked || reducedMotion) return;
+    const orb = orbRef.current;
+    const side = quietRef.current;
+    if (!orb || !side) return;
+    function point(event: PointerEvent) {
+      const bounds = side!.getBoundingClientRect();
+      if (bounds.width && bounds.height) {
+        const x = (event.clientX - bounds.left) / bounds.width - .5;
+        const y = (event.clientY - bounds.top) / bounds.height - .5;
+        orb!.style.translate = `${x * 18}% ${y * 18}%`;
+      }
+    }
+    window.addEventListener('pointermove', point, { passive: true });
+    return () => window.removeEventListener('pointermove', point);
+  }, [chooseMode, picked, reducedMotion]);
+
+  const finish = useCallback((next?: StudioMode) => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    onCompleteRef.current(next);
+  }, []);
 
   function finishLoading() {
     if (chooseMode) setPhase('choosing');
-    else onComplete();
+    else finish();
   }
+
+  useLayoutEffect(() => {
+    const chooser = chooserRef.current;
+    if (!picked || !chooser) return;
+    const exitNames = ['keepEntryPanel', 'chooseCopyOut', 'entryWipe', 'entryGlyphFall', 'entryFadeAway'];
+    const animations = chooser.getAnimations({ subtree: true }).filter((animation) =>
+      animation instanceof CSSAnimation && exitNames.includes(animation.animationName)
+      || animation instanceof CSSTransition && ['flex-grow', 'opacity'].includes(animation.transitionProperty),
+    );
+    const minimum = picked === 'quiet' ? 900 : reducedMotion ? 300 : 1600;
+    const end = animations.reduce((latest, animation) => {
+      const time = animation.effect?.getComputedTiming().endTime;
+      return typeof time === 'number' && Number.isFinite(time) ? Math.max(latest, time) : latest;
+    }, minimum);
+    let active = true;
+    let interrupted = !animations.length;
+    const recoverAt = performance.now() + end + 150;
+
+    const recover = () => {
+      if (active && (interrupted || animations.some(({ playState }) => playState === 'paused'))) finish(picked);
+    };
+    const timer = window.setTimeout(recover, end + 150);
+    if (animations.length) {
+      void Promise.all(animations.map((animation) => animation.finished)).then(() => {
+        if (active && !interrupted) finish(picked);
+      }, () => {
+        interrupted = true;
+        if (performance.now() >= recoverAt) recover();
+      });
+    }
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [finish, picked, reducedMotion]);
 
   useEffect(() => {
     if (phase === 'choosing') chooserRef.current?.focus({ preventScroll: true });
@@ -92,8 +188,16 @@ export function EntryExperience({
 
   function select(next: StudioMode) {
     if (phase !== 'choosing' || picked) return;
+    if (reducedMotion && next === 'quiet') {
+      finish(next);
+      return;
+    }
+    if (next === 'play' && !reducedMotion) {
+      playRef.current?.querySelectorAll<HTMLElement>('.choose__word b').forEach((letter) => {
+        letter.style.setProperty('--fall-start', getComputedStyle(letter).transform);
+      });
+    }
     setPicked(next);
-    setLean(next);
   }
 
   function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -126,7 +230,7 @@ export function EntryExperience({
         >
           <div className="preloader__word">
             {WORDMARK.map((letter, index) => (
-              <span key={letter} style={glyphStyles(index, [2, 0, 3, 1, 4])}>
+              <span key={letter} style={loaderGlyphs[index]}>
                 <i className={letter === '!' ? 'bang' : undefined}>{letter}</i>
               </span>
             ))}
@@ -143,8 +247,8 @@ export function EntryExperience({
           ref={chooserRef}
           className="choose"
           data-stage={phase}
-          data-lean={lean}
-          data-picked={picked}
+          data-lean={studioEntryMode(lean)}
+          data-picked={studioEntryMode(picked)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="choose-q"
@@ -154,9 +258,6 @@ export function EntryExperience({
             if (!picked) setLean(undefined);
           }}
           onKeyDown={moveFocus}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget && picked) onComplete(picked);
-          }}
         >
           <p className="choose__q" id="choose-q">
             <span>Continuing Studio</span>
@@ -169,25 +270,15 @@ export function EntryExperience({
             type="button"
             data-cursor="Minimal"
             disabled={locked}
-            onPointerEnter={(event) => {
-              if (!locked && event.pointerType !== 'touch') setLean('quiet');
-            }}
-            onPointerMove={(event) => {
-              if (locked || reducedMotion || event.pointerType === 'touch') return;
-              const rect = event.currentTarget.getBoundingClientRect();
-              const x = ((event.clientX - rect.left) / rect.width - 0.5) * 18;
-              const y = ((event.clientY - rect.top) / rect.height - 0.5) * 18;
-              if (orbRef.current) orbRef.current.style.translate = `${x}% ${y}%`;
-            }}
-            onPointerLeave={() => {
-              if (orbRef.current) orbRef.current.style.translate = '';
+            onPointerEnter={() => {
+              if (!locked) setLean('quiet');
             }}
             onFocus={(event) => {
               if (event.currentTarget.matches(':focus-visible')) setLean('quiet');
             }}
             onClick={() => select('quiet')}
           >
-            <span className="choose__orb" ref={orbRef} aria-hidden="true"><i /></span>
+            <span ref={orbRef} className="choose__orb" aria-hidden="true"><i /></span>
             <span className="choose__rules" aria-hidden="true" />
             <span className="choose__copy">
               <span className="choose__n">01</span>
@@ -203,8 +294,8 @@ export function EntryExperience({
             type="button"
             data-cursor="Chaotic!"
             disabled={locked}
-            onPointerEnter={(event) => {
-              if (!locked && event.pointerType !== 'touch') setLean('play');
+            onPointerEnter={() => {
+              if (!locked) setLean('play');
             }}
             onFocus={(event) => {
               if (event.currentTarget.matches(':focus-visible')) setLean('play');
@@ -220,7 +311,7 @@ export function EntryExperience({
               <span className="choose__n">02</span>
               <span className="choose__word" aria-label="Chaotic!">
                 {CHAOTIC_TITLE.map((letter, index) => (
-                  <b key={index} style={glyphStyles(index, [1, 4, 0, 6, 2, 7, 3, 5])}>
+                  <b key={index} style={chooserGlyphs[index]}>
                     <i className={letter === '!' ? 'bang' : undefined}>{letter}</i>
                   </b>
                 ))}
@@ -244,138 +335,142 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
   const labelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const finePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!finePointer || disabled) {
-      document.documentElement.classList.remove('has-cursor');
-      return;
-    }
-
+    if (disabled) return;
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const root = rootRef.current;
     const dot = dotRef.current;
     const ring = ringRef.current;
-    const labelEl = labelRef.current;
-    if (!root || !dot || !ring || !labelEl) return;
+    const label = labelRef.current;
+    if (!root || !dot || !ring || !label) return;
 
-    document.documentElement.classList.add('has-cursor');
-
+    const html = document.documentElement;
     let targetX = window.innerWidth / 2;
     let targetY = window.innerHeight / 2;
-    let dotX = targetX;
-    let dotY = targetY;
-    let ringX = targetX;
-    let ringY = targetY;
+    let x = targetX;
+    let y = targetY;
+    let previousX = x;
+    let previousY = y;
+    let speed = 0;
+    let target: Element | null = null;
     let visible = false;
-    let raf = 0;
-    let currentLabel = '';
-    let pointedAt: EventTarget | null = null;
-    let lastStageLabel: string | undefined;
+    let frame = 0;
+    let lastTime = 0;
 
-    const updateLabel = (target: EventTarget | null) => {
-      if (document.querySelector('dialog[open]')) {
-        document.documentElement.classList.remove('has-cursor');
-        root.classList.add('is-hidden');
+    function hide() {
+      visible = false;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      lastTime = 0;
+      speed = 0;
+      html.classList.remove('has-cursor');
+      root!.classList.add('is-hidden');
+      root!.classList.remove('is-down');
+    }
+
+    function blocked() {
+      return !finePointer.matches || document.hidden || html.classList.contains('menu-open')
+        || Boolean(document.querySelector('dialog[open]'))
+        || Boolean(target?.closest('input, textarea, select, [contenteditable]'));
+    }
+
+    function syncLabel() {
+      if (!visible) return;
+      if (!target?.isConnected) target = document.elementFromPoint(targetX, targetY);
+      if (blocked()) {
+        hide();
         return;
       }
-      document.documentElement.classList.add('has-cursor');
+      const value = target?.closest('[data-cursor]')?.getAttribute('data-cursor')
+        || html.dataset.stageCursor || '';
+      if (value && label!.textContent !== value) label!.textContent = value;
+      root!.classList.toggle('has-label', Boolean(value));
+    }
 
-      let nextLabel = '';
-      if (target instanceof Element) {
-        const cursorAttr = target.closest('[data-cursor]')?.getAttribute('data-cursor');
-        if (cursorAttr) {
-          nextLabel = cursorAttr;
-        } else if (!target.closest('a, button, input, textarea, select, summary, .nav')) {
-          nextLabel = document.documentElement.dataset.stageCursor ?? '';
-        }
+    function update(now: number) {
+      const dt = lastTime ? Math.min(.1, (now - lastTime) / 1000) : 1 / 60;
+      lastTime = now;
+      const follow = 1 - Math.exp(-dt * 18);
+      x += (targetX - x) * follow;
+      y += (targetY - y) * follow;
+      const dx = targetX - previousX;
+      const dy = targetY - previousY;
+      previousX = targetX;
+      previousY = targetY;
+      speed += (Math.hypot(dx, dy) / Math.max(dt * 60, .5) - speed) * .35;
+      const labeled = root!.classList.contains('has-label');
+      const stretch = labeled ? 0 : Math.min(.35, speed * .01);
+      const angle = labeled ? 0 : Math.atan2(dy, dx);
+      ring!.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${1 + stretch}, ${1 - stretch * .6})`;
+      frame = requestAnimationFrame(update);
+    }
+
+    function onMove(event: PointerEvent) {
+      target = event.target instanceof Element ? event.target : null;
+      if (event.pointerType !== 'mouse' || blocked()) {
+        hide();
+        return;
       }
-
-      if (nextLabel !== currentLabel) {
-        currentLabel = nextLabel;
-        if (nextLabel) {
-          labelEl.textContent = nextLabel;
-          root.classList.add('has-label');
-        } else {
-          root.classList.remove('has-label');
-        }
-      }
-    };
-
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerType === 'touch') return;
       targetX = event.clientX;
       targetY = event.clientY;
+      dot!.style.transform = `translate3d(${targetX}px, ${targetY}px, 0)`;
       if (!visible) {
         visible = true;
-        dotX = targetX;
-        dotY = targetY;
-        ringX = targetX;
-        ringY = targetY;
-        root.classList.remove('is-hidden');
+        html.classList.add('has-cursor');
+        root!.classList.remove('is-hidden');
+        frame = requestAnimationFrame(update);
       }
-      pointedAt = event.target;
-      updateLabel(pointedAt);
-    };
+      syncLabel();
+    }
 
-    const onDown = () => root.classList.add('is-down');
-    const onUp = () => {
-      root.classList.remove('is-down');
-      updateLabel(pointedAt);
-    };
-    const onLeave = () => {
-      visible = false;
-      root.classList.add('is-hidden');
-    };
+    function onDown(event: PointerEvent) {
+      if (event.pointerType !== 'mouse') hide();
+      else if (!blocked()) root!.classList.add('is-down');
+    }
 
-    const animate = () => {
-      raf = requestAnimationFrame(animate);
-      dotX = targetX;
-      dotY = targetY;
-      ringX += (targetX - ringX) * 0.19;
-      ringY += (targetY - ringY) * 0.19;
+    function onUp() {
+      root!.classList.remove('is-down');
+    }
 
-      dot.style.transform = `translate3d(${dotX.toFixed(1)}px, ${dotY.toFixed(1)}px, 0)`;
-      const dx = targetX - ringX;
-      const dy = targetY - ringY;
-      const stretch = Math.min(0.23, Math.hypot(dx, dy) * 0.0028);
-      const angle = Math.atan2(dy, dx);
-      const shape = currentLabel ? '' : ` rotate(${angle}rad) scale(${1 + stretch}, ${1 - stretch * 0.55})`;
-      ring.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0)${shape}`;
+    function onScroll() {
       if (!visible) return;
-      const { stageCursor, stageGrabbing } = document.documentElement.dataset;
-      if (stageCursor !== lastStageLabel) {
-        lastStageLabel = stageCursor;
-        updateLabel(stageGrabbing === '1' ? document.body : pointedAt);
-      }
-      if (pointedAt instanceof Node && !pointedAt.isConnected) {
-        pointedAt = document.elementFromPoint(targetX, targetY);
-        updateLabel(pointedAt);
-      }
-    };
+      target = document.elementFromPoint(targetX, targetY);
+      syncLabel();
+    }
 
-    const onScrollSync = () => {
-      if (!visible) return;
-      pointedAt = document.elementFromPoint(targetX, targetY);
-      updateLabel(pointedAt);
-    };
-
-    raf = requestAnimationFrame(animate);
+    const stage = new MutationObserver(syncLabel);
+    stage.observe(html, { attributes: true, attributeFilter: ['data-stage-cursor', 'data-stage-grabbing', 'class'] });
+    const dialogs = new MutationObserver(syncLabel);
+    dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
-    window.addEventListener('pointercancel', onUp, { passive: true });
-    window.addEventListener('scroll', onScrollSync, { passive: true });
-    document.addEventListener('mouseleave', onLeave);
-
+    window.addEventListener('pointercancel', hide, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('blur', hide);
+    window.addEventListener('keydown', hide);
+    document.addEventListener('pointerenter', onMove);
+    document.addEventListener('pointerleave', hide);
+    document.addEventListener('visibilitychange', hide);
+    finePointer.addEventListener('change', hide);
     return () => {
-      cancelAnimationFrame(raf);
-      document.documentElement.classList.remove('has-cursor');
+      hide();
+      stage.disconnect();
+      dialogs.disconnect();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('scroll', onScrollSync);
-      document.removeEventListener('mouseleave', onLeave);
+      window.removeEventListener('pointercancel', hide);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('keydown', hide);
+      document.removeEventListener('pointerenter', onMove);
+      document.removeEventListener('pointerleave', hide);
+      document.removeEventListener('visibilitychange', hide);
+      finePointer.removeEventListener('change', hide);
     };
   }, [disabled]);
+
+  if (disabled) return null;
 
   return (
     <div ref={rootRef} className="cursor is-hidden" aria-hidden="true">
@@ -390,194 +485,252 @@ export function CustomCursor({ disabled }: { disabled: boolean }) {
 export function useOopsScrollRuntime({
   mode,
   reducedMotion,
-  dualityProgress,
   page,
 }: {
   mode: StudioMode;
   reducedMotion: boolean;
-  dualityProgress: number;
   page: StudioPage;
 }) {
-  const progressRef = useRef(dualityProgress);
-  progressRef.current = dualityProgress;
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
+    const main = document.getElementById('main');
+    if (!main) return;
     root.style.setProperty('--chaos', mode === 'play' ? '1' : '0');
-    const sections = [...document.querySelectorAll<HTMLElement>('[data-tone]')];
-    let raf = 0;
-    let background = [...PAPER_RGB] as typeof PAPER_RGB;
-    let foreground = [...INK_RGB] as typeof INK_RGB;
-    let energy = 0;
-    let lastScroll = window.scrollY;
-    let last = performance.now();
+    root.classList.add('motion-ready');
 
-    function syncTone(now: number, immediate = false) {
-      raf = 0;
-      const dt = Math.max(12, Math.min(48, now - last));
-      last = now;
-      const probeY = window.innerHeight * 0.45;
-      const tone = sections.find((section) => {
-        const rect = section.getBoundingClientRect();
-        return rect.top <= probeY && rect.bottom > probeY;
-      })?.dataset.tone ?? 'paper';
-      root.dataset.activeTone = tone;
-      const paper: typeof PAPER_RGB = mode === 'quiet' ? [246, 244, 239] : PAPER_RGB;
-      let targetBg = tone === 'red' ? RED_RGB : tone === 'ink' ? INK_RGB : paper;
-      let targetFg = tone === 'ink' ? PAPER_RGB : INK_RGB;
-      if (tone === 'duality') {
-        const p = Math.max(0, Math.min(1, (progressRef.current - 0.45) / 0.23));
-        targetBg = PAPER_RGB.map((color, index) => lerp(color, INK_RGB[index], p)) as typeof PAPER_RGB;
-        targetFg = INK_RGB.map((color, index) => lerp(color, PAPER_RGB[index], p)) as typeof PAPER_RGB;
+    const quiet = mode === 'quiet';
+    const paper = quiet ? QUIET_PAPER_RGB : PAPER_RGB;
+    const paperTone = { bg: paper, fg: INK_RGB };
+    const inkTone = { bg: INK_RGB, fg: PAPER_RGB };
+    const redTone = { bg: RED_RGB, fg: INK_RGB };
+    let sections: { element: HTMLElement; top: number; bottom: number }[] = [];
+    let words: { element: HTMLElement; parts: HTMLElement[]; lit: number }[] = [];
+    const reveals = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('is-in');
+        reveals.unobserve(entry.target);
       }
-      const weight = reducedMotion || immediate ? 1 : (1 - Math.exp(-dt / 82));
-      background = background.map((color, index) => lerp(color, targetBg[index], weight)) as typeof PAPER_RGB;
-      foreground = foreground.map((color, index) => lerp(color, targetFg[index], weight)) as typeof INK_RGB;
-      root.style.setProperty('--bg', rgb(background));
-      root.style.setProperty('--fg', rgb(foreground));
+    }, { rootMargin: quiet ? '0px 0px -12% 0px' : '0px 0px -8% 0px' });
+    let dirty = true;
+    let frame = 0;
+    let lastTime = 0;
+    let lastScroll = window.scrollY;
+    let energy = 0;
+    const background: Rgb = [...paper];
+    const foreground: Rgb = [...INK_RGB];
 
-      const speed = Math.abs(window.scrollY - lastScroll) / dt;
-      lastScroll = window.scrollY;
-      energy = lerp(energy, mode === 'play' && !reducedMotion ? Math.min(1, speed * 0.36) : 0, 1 - Math.exp(-dt / 118));
-      root.style.setProperty('--scroll-energy', energy.toFixed(3));
-      const isSettling = background.some((value, index) => Math.abs(value - targetBg[index]) > 0.45)
-        || foreground.some((value, index) => Math.abs(value - targetFg[index]) > 0.45);
-      if (energy > 0.01 || isSettling) raf = requestAnimationFrame(syncTone);
+    const measure = () => {
+      dirty = false;
+      const top = window.scrollY;
+      sections = [...document.querySelectorAll<HTMLElement>('[data-tone]')].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { element, top: rect.top + top, bottom: rect.bottom + top };
+      });
+      words = [...main!.querySelectorAll<HTMLElement>('[data-words]')].map((element) => ({
+        element, parts: [...element.querySelectorAll<HTMLElement>('.w')], lit: -1,
+      }));
+      reveals.disconnect();
+      main!.querySelectorAll('[data-reveal]:not(.is-in)').forEach((element) => {
+        if (reducedMotion) element.classList.add('is-in');
+        else reveals.observe(element);
+      });
+    };
+
+    function palette(section: HTMLElement | undefined) {
+      switch (section?.dataset.tone) {
+        case 'ink': return inkTone;
+        case 'red': return redTone;
+        default: return paperTone;
+      }
     }
 
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(syncTone); };
-    syncTone(performance.now(), true);
+    function toneAt(position: number) {
+      return sections.find(({ top, bottom }) => position >= top && position < bottom);
+    }
+
+    function update(now: number) {
+      frame = 0;
+      if (dirty) measure();
+      const y = window.scrollY;
+      const height = window.innerHeight;
+      const dt = frameSeconds(now, lastTime);
+      const probe = y + height * 0.45;
+      const weight = !lastTime || reducedMotion ? 1 : 1 - Math.exp(-dt * 18);
+      lastTime = now;
+      root.dataset.activeTone = toneAt(probe)?.element.dataset.tone ?? 'paper';
+
+      const before = toneAt(probe - 40);
+      const after = toneAt(probe + 40);
+      const from = palette(before?.element);
+      const to = palette(after?.element);
+      const boundary = after?.top ?? before?.bottom ?? probe;
+      const blend = from === to ? 1 : clamp((probe - boundary + 40) / 80);
+      let settling = false;
+      for (let i = 0; i < background.length; i++) {
+        const bg = lerp(from.bg[i], to.bg[i], blend);
+        const fg = lerp(from.fg[i], to.fg[i], blend);
+        settling ||= Math.abs(background[i] - bg) > .45 || Math.abs(foreground[i] - fg) > .45;
+        background[i] = lerp(background[i], bg, weight);
+        foreground[i] = lerp(foreground[i], fg, weight);
+      }
+      const surface = luminance(background);
+      const text = readableForeground(surface, foreground);
+      const mark = root.dataset.activeTone === 'red' ? PAPER_RGB : RED_RGB;
+      root.style.setProperty('--bg', rgb(background));
+      root.style.setProperty('--fg', rgb(text));
+      root.style.setProperty('--nav-mark', rgb(contrastRatio(surface, mark) >= 3 ? mark : text));
+      const speed = Math.abs(y - lastScroll) / (dt * 1000);
+      lastScroll = y;
+      energy = lerp(energy, mode === 'play' && !reducedMotion ? clamp(speed * 0.36) : 0, weight);
+      root.style.setProperty('--scroll-energy', energy.toFixed(3));
+
+      for (const word of words) {
+        const rect = word.element.getBoundingClientRect();
+        if (!quiet && !reducedMotion && (rect.bottom < -height || rect.top > height * 2)) continue;
+        const progress = clamp((height * (quiet ? .85 : .88) - rect.top) / (rect.height + height * (quiet ? .35 : .3)));
+        const count = reducedMotion ? word.parts.length : Math.round(progress * word.parts.length);
+        if (count === word.lit) continue;
+        word.parts.forEach((part, index) => part.classList.toggle('on', index < count));
+        word.lit = count;
+      }
+      if (settling || energy > 0.01) schedule();
+    }
+
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+
+    function invalidate() {
+      dirty = true;
+      schedule();
+    }
+
+    const layout = new ResizeObserver(invalidate);
+    layout.observe(main);
+    const content = new MutationObserver((records) => {
+      if (records.some((record) => record.target === main && record.attributeName === 'data-dive')) {
+        invalidate();
+        return;
+      }
+      const selector = '[data-tone], [data-words], [data-reveal]';
+      if (records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some((node) =>
+        node instanceof Element && (node.matches(selector) || node.querySelector(selector))))) invalidate();
+    });
+    content.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-dive'] });
+    update(performance.now());
+    let introFrame = 0;
+    if (quiet && !reducedMotion) {
+      introFrame = requestAnimationFrame(() => {
+        introFrame = requestAnimationFrame(() => main.setAttribute('data-intro-ready', ''));
+      });
+    }
     window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
+    window.addEventListener('resize', invalidate, { passive: true });
     return () => {
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(introFrame);
+      main.removeAttribute('data-intro-ready');
+      layout.disconnect();
+      content.disconnect();
+      reveals.disconnect();
+      root.classList.remove('motion-ready');
       window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('resize', invalidate);
     };
   }, [mode, page, reducedMotion]);
+}
 
-  // 2. Word-by-word scroll illumination ([data-words] .w -> .w.on) & [data-reveal]
-  useEffect(() => {
-    let raf = 0;
-    const updateWordsAndReveals = () => {
-      raf = 0;
-      const vh = window.innerHeight;
+type ScrollDestination = number | HTMLElement;
 
-      const wordBlocks = document.querySelectorAll<HTMLElement>('[data-words]');
-      for (const block of wordBlocks) {
-        const words = block.querySelectorAll<HTMLElement>('.w');
-        if (!words.length) continue;
-        if (reducedMotion) {
-          words.forEach((w) => w.classList.add('on'));
-          continue;
-        }
-        const rect = block.getBoundingClientRect();
-        if (rect.bottom < -120 || rect.top > vh + 120) continue;
+export function useStudioScroll(mode: StudioMode, reducedMotion: boolean, locked: boolean) {
+  const runtime = useRef<Lenis | null>(null);
+  const anchorFrame = useRef(0);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
 
-        // Drive each word from the section’s current scroll position.
-        const startY = vh * 0.84;
-        const endY = vh * 0.26;
-        const span = Math.max(120, startY - endY + rect.height * 0.52);
-        const rawProgress = (startY - rect.top) / span;
-        const activeCount = Math.floor(Math.max(0, Math.min(1, rawProgress)) * (words.length + 1));
+  useLayoutEffect(() => {
+    if (reducedMotion) return;
+    const root = document.documentElement;
+    const lenis = new Lenis({
+      ...(mode === 'quiet' ? { duration: 1.1 } : {
+        duration: 1.15,
+        easing: (t: number) => Math.min(1, 1.001 - 2 ** (-10 * t)),
+        wheelMultiplier: .9,
+        touchMultiplier: 1.4,
+      }),
+      smoothWheel: mode === 'play',
+      autoRaf: true,
+      prevent: (node) => node.matches(
+        'dialog, .canvas-viewport, pre, textarea, select, input, [contenteditable], [data-native-scroll], .work-ring',
+      ),
+    });
+    runtime.current = lenis;
 
-        words.forEach((w, idx) => {
-          w.classList.toggle('on', idx < activeCount);
+    function syncLock() {
+      const shouldStop = lockedRef.current || root.classList.contains('menu-open')
+        || Boolean(document.querySelector('dialog[open]'));
+      if (shouldStop !== lenis.isStopped) {
+        if (shouldStop) lenis.stop();
+        else lenis.start();
+      }
+    }
+    function interrupt() {
+      cancelAnimationFrame(anchorFrame.current);
+      anchorFrame.current = 0;
+      lenis.stop();
+      syncLock();
+    }
+    const observer = new MutationObserver(syncLock);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    window.addEventListener('popstate', interrupt);
+    window.addEventListener('hashchange', interrupt);
+    syncLock();
+    return () => {
+      cancelAnimationFrame(anchorFrame.current);
+      anchorFrame.current = 0;
+      runtime.current = null;
+      observer.disconnect();
+      window.removeEventListener('popstate', interrupt);
+      window.removeEventListener('hashchange', interrupt);
+      lenis.destroy();
+    };
+  }, [mode, reducedMotion]);
+
+  useLayoutEffect(() => {
+    const lenis = runtime.current;
+    if (!lenis) return;
+    if (locked) {
+      cancelAnimationFrame(anchorFrame.current);
+      anchorFrame.current = 0;
+      lenis.stop();
+    }
+    else if (!document.documentElement.classList.contains('menu-open') && !document.querySelector('dialog[open]')) lenis.start();
+  }, [locked]);
+
+  return useCallback((target: ScrollDestination, immediate = false) => {
+    const lenis = runtime.current;
+    cancelAnimationFrame(anchorFrame.current);
+    anchorFrame.current = 0;
+    if (lenis) {
+      if (immediate) {
+        lenis.resize();
+        lenis.scrollTo(target, { immediate: true, force: true });
+      } else {
+        // A mobile nav click can schedule an anchor while the menu is still closing.
+        anchorFrame.current = requestAnimationFrame(() => {
+          anchorFrame.current = 0;
+          if (lenis.isStopped) return;
+          lenis.stop();
+          lenis.start();
+          lenis.scrollTo(target, { duration: 1.6 });
         });
       }
-
-      const reveals = document.querySelectorAll<HTMLElement>('[data-reveal]:not(.is-in)');
-      for (const el of reveals) {
-        const rect = el.getBoundingClientRect();
-        if (rect.top < vh * 0.88) {
-          el.classList.add('is-in');
-        }
-      }
-    };
-
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(updateWordsAndReveals);
-    };
-
-    updateWordsAndReveals();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-    };
-  }, [reducedMotion, mode, page]);
-
-  // 3. Smooth Wheel Momentum (Lenis-style smooth wheel interpolation for fine-pointer desktop)
-  useEffect(() => {
-    const finePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!finePointer || reducedMotion) return;
-
-    document.documentElement.classList.add('lenis', 'lenis-smooth');
-
-    let targetY = window.scrollY;
-    let currentY = window.scrollY;
-    let animating = false;
-    let raf = 0;
-
-    const tick = () => {
-      if (document.documentElement.matches('.entry-locked, .menu-open')) {
-        animating = false;
-        return;
-      }
-      const diff = targetY - currentY;
-      if (Math.abs(diff) < 0.45) {
-        currentY = targetY;
-        window.scrollTo(0, currentY);
-        animating = false;
-        return;
-      }
-      currentY += diff * 0.135;
-      window.scrollTo(0, currentY);
-      raf = requestAnimationFrame(tick);
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) return;
-      if (document.documentElement.matches('.entry-locked, .menu-open')) return;
-      if (document.querySelector('dialog[open]')) return;
-
-      // Yield to any nested scrollable container (e.g. code blocks, drift canvas)
-      if (event.target instanceof Element) {
-        const nested = event.target.closest('.canvas-viewport, pre, textarea, .note-dialog-shell, .craft-preview-dialog-shell');
-        if (nested) return;
-      }
-
-      // Only hijack standard pixel/line wheel deltas cleanly
-      event.preventDefault();
-      const deltaMultiplier = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? window.innerHeight : 1;
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      if (!animating) {
-        currentY = window.scrollY;
-        targetY = window.scrollY;
-      }
-      targetY = Math.max(0, Math.min(maxScroll, targetY + event.deltaY * deltaMultiplier));
-      if (!animating) {
-        animating = true;
-        raf = requestAnimationFrame(tick);
-      }
-    };
-
-    const onNativeScroll = () => {
-      if (!animating) {
-        currentY = window.scrollY;
-        targetY = window.scrollY;
-      }
-    };
-
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('scroll', onNativeScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      document.documentElement.classList.remove('lenis', 'lenis-smooth');
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('scroll', onNativeScroll);
-    };
-  }, [reducedMotion]);
+    } else if (typeof target === 'number') {
+      window.scrollTo({ top: target, behavior: 'instant' });
+    } else {
+      target.scrollIntoView({ behavior: 'instant' });
+    }
+  }, []);
 }

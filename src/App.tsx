@@ -1,4 +1,5 @@
 import React, {
+  type CSSProperties,
   useState,
   useEffect,
   useLayoutEffect,
@@ -10,20 +11,22 @@ import React, {
   Suspense,
 } from 'react';
 import type { KnowledgeCard, SpaceCard } from './types/space';
+import { MinimalHome } from './components/MinimalHome';
+import { NotesDeck } from './components/NotesDeck';
+import { NotesPreview } from './components/NotesPreview';
 import { NotesView } from './components/NotesView';
 import { resolveProjectAnchor } from './data/projects';
 import {
   CapabilitiesSection,
   DualitySection,
   ManifestoSection,
-  MinimalMarquee,
   OopsWebGLCanvas,
   StatementSection,
   StudioHome,
   type StudioMode,
 } from './components/StudioHome';
-import { StudioFooter, StudioNavigation } from './components/StudioNavigation';
-import { CustomCursor, EntryExperience, useOopsScrollRuntime } from './components/EntryAndRuntime';
+import { isStudioLinkClick, StudioFooter, StudioNavigation } from './components/StudioNavigation';
+import { CustomCursor, EntryExperience, useOopsScrollRuntime, useStudioScroll } from './components/EntryAndRuntime';
 import type { OopsStageController } from './components/oopsStage';
 import { DEFAULT_PERSISTED, STORAGE_KEY, loadSpaceState, parseSpaceSnapshot } from './lib/spaceStorage';
 import { localDateKey } from './lib/localDate';
@@ -32,8 +35,15 @@ import { useCloudNotes } from './lib/useCloudNotes';
 import type { NoteVisibility } from './lib/cloudNotes';
 import { NotesAdminDialog } from './components/NotesAdminDialog';
 import { CraftView } from './components/CraftView';
-import { AboutPage, ContactPage, NextStudioPage } from './components/StudioPages';
-import { readStudioLocation, studioHref, STUDIO_PAGE_LABELS, type StudioPage } from './lib/studioLocation';
+import { NextStudioPage } from './components/StudioPages';
+import {
+  normalizeStudioLocation,
+  readLegacyLink,
+  readStudioLocation,
+  studioHref,
+  STUDIO_PAGE_LABELS,
+  type StudioPage,
+} from './lib/studioLocation';
 
 const CardDetailModal = lazy(() =>
   import('./components/CardDetailModal').then(({ CardDetailModal }) => ({
@@ -41,15 +51,7 @@ const CardDetailModal = lazy(() =>
   })),
 );
 
-function readLegacyLink() {
-  const [section, encodedId] = window.location.hash.slice(1).split('/');
-  if (!encodedId) return;
-  try {
-    return { section, id: decodeURIComponent(encodedId) };
-  } catch {
-    return;
-  }
-}
+const CoverCapture = import.meta.env.DEV ? lazy(() => import('./components/CoverCapture')) : null;
 
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 function subscribeToMotionPreference(onChange: () => void) {
@@ -60,9 +62,16 @@ function prefersReducedMotion() {
   return motionPreference.matches;
 }
 
-type ModeWipe = { target: StudioMode; phase: 'cover' | 'hold' | 'reveal' };
+const PAGE_ORDER: StudioPage[] = ['home', 'work', 'notes'];
 
-type PageMotion = { target: StudioPage; hash: string; phase: 'out' | 'in' };
+type PageMotion = {
+  target: StudioPage;
+  hash: string;
+  direction: 1 | -1;
+  origin: number;
+  phase: 'out' | 'in';
+  push: boolean;
+};
 
 function writeStudioLocation(page: StudioPage, mode: StudioMode, hash = '') {
   const href = studioHref(page, mode, hash);
@@ -77,17 +86,27 @@ function atHero() {
 }
 
 export const App: React.FC = () => {
+  if (import.meta.env.DEV && CoverCapture && new URLSearchParams(window.location.search).get('capture') === 'covers') {
+    return <Suspense fallback={null}><CoverCapture /></Suspense>;
+  }
+  return <StudioApp />;
+};
+
+const StudioApp: React.FC = () => {
   const [mode, setMode] = useState(() => readStudioLocation().mode);
   const [page, setPage] = useState(() => readStudioLocation().page);
   const [pageMotion, setPageMotion] = useState<PageMotion | null>(null);
-  const [switchLoading, setSwitchLoading] = useState(false);
   const [entryOpen, setEntryOpen] = useState(() =>
     readStudioLocation().mode === 'play' && readStudioLocation().page === 'home'
       && ['', '#home'].includes(window.location.hash),
   );
-  const [modeWipe, setModeWipe] = useState<ModeWipe | null>(null);
+  const [modeWipe, setModeWipe] = useState<StudioMode | null>(null);
+  const modeWipeRef = useRef<HTMLDivElement>(null);
   const introPending = useRef(true);
-  const entryLocked = entryOpen || switchLoading || modeWipe !== null || pageMotion !== null;
+  const needsMainFocus = useRef(false);
+  const pendingAnnouncement = useRef(false);
+  const [modeAnnouncement, setModeAnnouncement] = useState('');
+  const entryLocked = entryOpen || modeWipe !== null || pageMotion !== null;
   const [initialSpace] = useState(loadSpaceState);
   const [persisted, setPersisted] = useState(initialSpace.state);
   const lastSaved = useRef(initialSpace.state);
@@ -99,6 +118,7 @@ export const App: React.FC = () => {
   const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion);
   const cloud = useCloudNotes();
   const [adminOpen, setAdminOpen] = useState(false);
+  const scrollTo = useStudioScroll(mode, reduceMotion, entryLocked || adminOpen);
 
   // Oops 3D Stage & Scroll Duality state
   const stageRef = useRef<OopsStageController | null>(null);
@@ -106,7 +126,11 @@ export const App: React.FC = () => {
   const [stageUnavailable, setStageUnavailable] = useState(false);
   const [gravity, setGravity] = useState(true);
   const [accidents, setAccidents] = useState(0);
-  const [dualityProgress, setDualityProgress] = useState(0);
+  const dualityProgress = useRef(0);
+  const setDualityProgress = useCallback((progress: number) => {
+    dualityProgress.current = progress;
+    stageRef.current?.setDualityProgress(progress);
+  }, []);
   const [requestedProjectId, setRequestedProjectId] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -114,12 +138,16 @@ export const App: React.FC = () => {
     setModeToast(msg);
     toastTimerRef.current = window.setTimeout(() => {
       setModeToast('');
-    }, 2200);
+    }, 2600);
   }, []);
 
+  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
+
   const completeEntry = (chosen?: StudioMode) => {
+    needsMainFocus.current = true;
     if (chosen) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      pendingAnnouncement.current = true;
+      scrollTo(0, true);
       writeStudioLocation(page, chosen, window.location.hash);
       introPending.current = chosen === 'play';
       setMode(chosen);
@@ -127,100 +155,142 @@ export const App: React.FC = () => {
     setEntryOpen(false);
   };
 
+  const applyMode = useCallback((next: StudioMode) => {
+    writeStudioLocation(page, next);
+    introPending.current = page === 'home' && next === 'play';
+    setDualityProgress(0);
+    scrollTo(0, true);
+    needsMainFocus.current = true;
+    pendingAnnouncement.current = true;
+    setMode(next);
+    setModeWipe(null);
+  }, [page, scrollTo, setDualityProgress]);
+
   const changeMode = useCallback((next: StudioMode) => {
     if (entryLocked || next === mode) return;
-    setModeWipe({ target: next, phase: 'cover' });
-  }, [entryLocked, mode]);
-
-  function advanceModeWipe() {
-    if (modeWipe?.phase === 'cover') {
-      writeStudioLocation(page, modeWipe.target);
-      if (modeWipe.target === 'play' && !reduceMotion) setSwitchLoading(true);
-      introPending.current = page === 'home' && modeWipe.target === 'play';
-      setDualityProgress(0);
-      setMode(modeWipe.target);
-      setModeWipe({ ...modeWipe, phase: 'hold' });
-    } else if (modeWipe?.phase === 'reveal') {
-      setModeWipe(null);
-    }
-  }
+    if (reduceMotion) applyMode(next);
+    else setModeWipe(next);
+  }, [applyMode, entryLocked, mode, reduceMotion]);
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('entry-locked', entryLocked);
     return () => document.documentElement.classList.remove('entry-locked');
   }, [entryLocked]);
 
-  useLayoutEffect(() => {
-    if (modeWipe?.phase === 'hold') {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+  useEffect(() => {
+    if (!modeWipe) return;
+    if (reduceMotion) {
+      applyMode(modeWipe);
+      return;
     }
-  }, [modeWipe]);
+    const wipe = modeWipeRef.current;
+    const frame = requestAnimationFrame(() => wipe?.classList.add('is-in'));
+    const timer = window.setTimeout(() => applyMode(modeWipe), 650);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [applyMode, modeWipe, reduceMotion]);
+
+  useLayoutEffect(() => {
+    if (entryLocked || !needsMainFocus.current) return;
+    needsMainFocus.current = false;
+    document.getElementById('main')?.focus({ preventScroll: true });
+    if (pendingAnnouncement.current) {
+      pendingAnnouncement.current = false;
+      setModeAnnouncement(`已切换到 ${mode === 'quiet' ? 'Minimal' : 'Chaotic'} 模式`);
+    }
+  }, [entryLocked, mode]);
 
   useEffect(() => {
-    if (modeWipe?.phase !== 'hold') return;
-    const ready = switchLoading || mode === 'quiet' || reduceMotion || stageReady || stageUnavailable;
-    const timer = window.setTimeout(() => {
-      setModeWipe({ ...modeWipe, phase: 'reveal' });
-    }, ready ? 30 : 2400);
-    return () => window.clearTimeout(timer);
-  }, [mode, modeWipe, reduceMotion, stageReady, stageUnavailable, switchLoading]);
-
-  useEffect(() => {
-    if (entryLocked || mode !== 'play' || !stageReady || !introPending.current) return;
+    if (entryOpen || modeWipe || pageMotion?.phase === 'out' || mode !== 'play' || !stageReady || !introPending.current) return;
     introPending.current = false;
-    if (atHero()) stageRef.current?.playHeroIntro();
-  }, [entryLocked, mode, stageReady]);
+    if (atHero()) stageRef.current?.playHeroIntro(true);
+  }, [entryOpen, mode, modeWipe, pageMotion, stageReady]);
+
+  const startPageMotion = useCallback((target: StudioPage, hash: string, push: boolean) => {
+    const direction = PAGE_ORDER.indexOf(target) >= PAGE_ORDER.indexOf(page) ? 1 : -1;
+    setPageMotion({
+      target, hash, push, direction,
+      origin: window.scrollY + window.innerHeight / 2,
+      phase: 'out',
+    });
+  }, [page]);
 
   const navigate = useCallback((target: StudioPage, hash = '') => {
     if (entryLocked) return;
-    if (target === page) {
-      writeStudioLocation(target, mode, hash);
-      if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-      else {
-        if (target === 'home' && mode === 'play' && atHero()) stageRef.current?.playHeroIntro();
-        window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
-      }
+    if (target !== page) {
+      startPageMotion(target, hash, true);
       return;
     }
-    setPageMotion({ target, hash, phase: 'out' });
-  }, [entryLocked, mode, page, reduceMotion]);
+    writeStudioLocation(target, mode, hash);
+    if (hash) {
+      const anchor = document.getElementById(hash.slice(1));
+      if (anchor) {
+        scrollTo(anchor);
+        anchor.tabIndex = -1;
+        anchor.focus({ preventScroll: true });
+      }
+    } else {
+      if (target === 'home' && mode === 'play' && atHero()) stageRef.current?.playHeroIntro();
+      scrollTo(0);
+    }
+  }, [entryLocked, mode, page, scrollTo, startPageMotion]);
 
   useLayoutEffect(() => {
+    if (pageMotion?.phase !== 'in') return;
+    const main = document.getElementById('main');
+    const anchor = pageMotion.hash && document.getElementById(pageMotion.hash.slice(1));
+    // Measure the destination before the incoming tilt changes its bounding box.
+    if (main && anchor) main.style.animation = 'none';
+    scrollTo(anchor || 0, true);
+    if (main && anchor) main.style.removeProperty('animation');
+  }, [pageMotion, scrollTo]);
+
+  function advancePage() {
     if (!pageMotion) return;
-    const { target, hash, phase } = pageMotion;
-    if (phase === 'in') {
-      if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
-      else window.scrollTo({ top: 0, behavior: 'instant' });
+    if (pageMotion.phase === 'out') {
+      const { target, hash, push } = pageMotion;
+      if (push) writeStudioLocation(target, mode, hash);
+      introPending.current = target === 'home' && mode === 'play';
+      setDualityProgress(0);
+      setPage(target);
+      setPageMotion({ ...pageMotion, phase: 'in' });
+    } else {
+      needsMainFocus.current = true;
+      setPageMotion(null);
     }
-    const timer = window.setTimeout(() => {
-      if (phase === 'out') {
-        writeStudioLocation(target, mode, hash);
-        introPending.current = target === 'home' && mode === 'play';
-        setPage(target);
-        setPageMotion({ target, hash, phase: 'in' });
-      } else {
-        setPageMotion(null);
-        document.getElementById('main')?.focus({ preventScroll: true });
-      }
-    }, reduceMotion ? 80 : phase === 'out' ? 630 : 870);
-    return () => window.clearTimeout(timer);
-  }, [mode, pageMotion, reduceMotion]);
+  }
 
   useEffect(() => {
     function followHistory() {
+      normalizeStudioLocation();
       const destination = readStudioLocation();
-      if (destination.mode === mode && destination.page === page) return;
-      introPending.current = destination.mode === 'play' && destination.page === 'home';
+      if (destination.mode === mode && destination.page === page) {
+        setPageMotion(null);
+        setModeWipe(null);
+        if (page === 'home' && window.location.hash === '#contact') {
+          const contact = document.getElementById('contact');
+          if (contact) scrollTo(contact, true);
+        }
+        return;
+      }
       setModeWipe(null);
-      setPageMotion(null);
       setEntryOpen(false);
-      setSwitchLoading(false);
+      if (destination.mode === mode) {
+        startPageMotion(destination.page, window.location.hash, false);
+        return;
+      }
+      introPending.current = destination.mode === 'play' && destination.page === 'home';
+      setPageMotion(null);
+      setDualityProgress(0);
+      setModeAnnouncement(`已切换到 ${destination.mode === 'quiet' ? 'Minimal' : 'Chaotic'} 模式`);
       setPage(destination.page);
       setMode(destination.mode);
     }
     window.addEventListener('popstate', followHistory);
     return () => window.removeEventListener('popstate', followHistory);
-  }, [mode, page]);
+  }, [mode, page, scrollTo, setDualityProgress, startPageMotion]);
 
   useEffect(() => {
     if (mode !== 'play' || entryLocked || reduceMotion) return;
@@ -240,49 +310,36 @@ export const App: React.FC = () => {
   useOopsScrollRuntime({
     mode,
     reducedMotion: reduceMotion,
-    dualityProgress,
     page,
   });
 
+  const [linkedNoteId, setLinkedNoteId] = useState<string | null>(null);
   useEffect(() => {
-    function followLegacyLink() {
+    function followLegacyLink(scrollToAnchor = false) {
       const link = readLegacyLink();
-      if (link?.section === 'work') {
-        const targetId = resolveProjectAnchor(`project-${link.id}`).replace(/^project-/, '');
-        setRequestedProjectId(targetId);
-        document.getElementById('work')?.scrollIntoView();
-      } else {
-        const anchor = window.location.hash.slice(1);
-        const target = resolveProjectAnchor(anchor);
-        if (target.startsWith('project-')) {
-          setRequestedProjectId(target.replace(/^project-/, ''));
-          document.getElementById('work')?.scrollIntoView();
-        } else if (anchor !== target) {
-          document.getElementById(target)?.scrollIntoView();
-        }
-      }
-    }
-    const initialScroll = requestAnimationFrame(() => {
-      if (readLegacyLink()) {
-        followLegacyLink();
-        return;
-      }
+      setLinkedNoteId(link?.section === 'notes' ? link.id : null);
+      if (link?.section === 'notes') return;
       const rawHash = window.location.hash.slice(1);
-      if (!rawHash) return;
-      const target = resolveProjectAnchor(rawHash);
+      const target = resolveProjectAnchor(link?.section === 'work' ? `project-${link.id}` : rawHash);
       if (target.startsWith('project-')) {
         setRequestedProjectId(target.replace(/^project-/, ''));
-        document.getElementById('work')?.scrollIntoView({ behavior: 'instant' });
-      } else {
-        document.getElementById(target)?.scrollIntoView({ behavior: 'instant' });
       }
-    });
-    window.addEventListener('hashchange', followLegacyLink);
+      if (target.startsWith('project-') || (target && (scrollToAnchor || target !== rawHash))) {
+        const anchor = document.getElementById(target.startsWith('project-') ? 'work' : target);
+        if (anchor) scrollTo(anchor, true);
+      }
+    }
+
+    const initialScroll = requestAnimationFrame(() => followLegacyLink(true));
+    const onHashChange = () => followLegacyLink();
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onHashChange);
     return () => {
       cancelAnimationFrame(initialScroll);
-      window.removeEventListener('hashchange', followLegacyLink);
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onHashChange);
     };
-  }, []);
+  }, [scrollTo]);
 
   const [focusSearch, setFocusSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -381,6 +438,15 @@ export const App: React.FC = () => {
     );
   }, []);
 
+  useEffect(() => {
+    if (page !== 'notes' || entryLocked || !linkedNoteId) return;
+    const card = ownerCardsById.get(linkedNoteId);
+    if (card) {
+      setLinkedNoteId(null);
+      handleSelectCard(card);
+    }
+  }, [entryLocked, handleSelectCard, linkedNoteId, ownerCardsById, page]);
+
   const handleRandomNote = useCallback(() => {
     const editorial = archivedNotes.filter((card) => card.category !== 'life');
     const pool = editorial.length ? editorial : archivedNotes;
@@ -473,8 +539,7 @@ export const App: React.FC = () => {
   }, [closeModal]);
 
   const jumpToSearch = useCallback(() => {
-    if (page === 'home') document.getElementById('notes')?.scrollIntoView();
-    else navigate('home', '#notes');
+    if (page !== 'notes') navigate('notes', '#notes-index');
     setFocusSearch(true);
   }, [navigate, page]);
 
@@ -506,9 +571,22 @@ export const App: React.FC = () => {
   }, []);
 
   const clearRequestedProject = useCallback(() => setRequestedProjectId(null), []);
+  const footerSettings = {
+    onExport: handleExportData,
+    onImport: handleImportData,
+    onReset: handleResetSpace,
+    onManage: cloud.enabled ? () => setAdminOpen(true) : undefined,
+  };
 
   return (
-    <div className="studio-shell" data-mode={mode} data-page={page}>
+    <div
+      className="studio-shell"
+      data-mode={mode}
+      data-page={page}
+      data-dive-phase={pageMotion?.phase}
+      data-dive-style={mode === 'play' && !reduceMotion && !stageUnavailable ? 'full' : 'fade'}
+      style={pageMotion ? { '--dive-direction': pageMotion.direction, '--dive-origin': `${pageMotion.origin}px` } as CSSProperties : undefined}
+    >
       {entryOpen && (
         <EntryExperience
           chooseMode
@@ -517,31 +595,23 @@ export const App: React.FC = () => {
           onComplete={completeEntry}
         />
       )}
-      {switchLoading && (
-        <EntryExperience
-          chooseMode={false}
-          reducedMotion={reduceMotion}
-          scenePrepared={page !== 'home' || stageReady || stageUnavailable || reduceMotion}
-          onComplete={() => setSwitchLoading(false)}
-        />
-      )}
+      <p className="sr-only" role="status">{modeAnnouncement}</p>
       {pageMotion && (
         <div className="page-dive" data-phase={pageMotion.phase} aria-hidden="true">
-          <span><b>{pageMotion.target === 'home' ? '↑' : '↓'}</b>{STUDIO_PAGE_LABELS[pageMotion.target]}</span>
+          <span><b>{pageMotion.direction > 0 ? '↓' : '↑'}</b>{STUDIO_PAGE_LABELS[pageMotion.target]}</span>
         </div>
       )}
       {modeWipe && (
         <div
+          ref={modeWipeRef}
           className="mode-wipe"
-          data-mode={modeWipe.target}
-          data-phase={modeWipe.phase}
+          data-mode={modeWipe}
           aria-hidden="true"
-          onAnimationEnd={advanceModeWipe}
         >
-          <span>{modeWipe.target === 'quiet' ? 'Minimal' : <>Chaotic<b>!</b></>}</span>
+          <span>{modeWipe === 'quiet' ? 'Minimal' : <>Chaotic<b>!</b></>}</span>
         </div>
       )}
-      <CustomCursor disabled={reduceMotion || modalOpen || adminOpen || (mode === 'quiet' && !entryOpen)} />
+      <CustomCursor disabled={reduceMotion || modalOpen || adminOpen || (!entryOpen && (mode === 'quiet' || entryLocked))} />
 
       <div className="studio-content" inert={entryLocked || undefined}>
         <OopsWebGLCanvas
@@ -555,9 +625,11 @@ export const App: React.FC = () => {
 
         <StudioNavigation mode={mode} page={page} onMode={changeMode} onNavigate={navigate} />
 
-        <div className={`toast ${modeToast ? 'is-on' : ''}`} role="status" aria-live="polite">
-          {modeToast}
-        </div>
+        {mode === 'play' && (
+          <div className={`toast ${modeToast ? 'is-on' : ''}`} role="status" aria-live="polite">
+            {modeToast}
+          </div>
+        )}
 
         {(storageError || backupMessage) && (
           <div role="status" className="site-toast">
@@ -570,11 +642,35 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <main id="main" tabIndex={-1} data-dive={pageMotion?.phase}>
-          {page === 'home' ? (
+        <main key={page} id="main" tabIndex={-1} data-dive={pageMotion?.phase}
+          onClick={(event) => {
+            if (page !== 'home' || mode !== 'play' || !isStudioLinkClick(event) || !(event.target instanceof Element)
+              || !event.target.closest('.reel__more')) return;
+            event.preventDefault();
+            navigate('notes');
+          }}
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (pageMotion?.phase === 'out' && ['pageOutDone', 'pageOutFade'].includes(event.animationName)
+              || pageMotion?.phase === 'in' && ['pageInDone', 'pageInFade'].includes(event.animationName)) advancePage();
+          }}>
+          {page === 'home' && mode === 'quiet' ? (
+            <MinimalHome
+              cards={recentNotes}
+              loading={cloud.loading}
+              loadError={cloud.error}
+              reduceMotion={reduceMotion}
+              requestedProjectId={requestedProjectId}
+              onClearRequestedProject={clearRequestedProject}
+              onNavigate={navigate}
+              onSelectCard={handleSelectCard}
+              onRandomNote={handleRandomNote}
+              onChooseChaotic={() => changeMode('play')}
+              settings={footerSettings}
+            />
+          ) : page === 'home' ? (
             <>
               <StudioHome
-                mode={mode}
                 reducedMotion={reduceMotion}
                 stageReady={stageReady}
                 stageUnavailable={stageUnavailable}
@@ -590,20 +686,14 @@ export const App: React.FC = () => {
 
               <ManifestoSection />
 
-              {mode === 'quiet' ? (
-                <MinimalMarquee />
-              ) : (
-                <DualitySection
-                  reducedMotion={reduceMotion}
-                  stageReady={stageReady}
-                  progress={dualityProgress}
-                  onProgress={setDualityProgress}
-                  onMode={changeMode}
-                />
-              )}
+              <DualitySection
+                reducedMotion={reduceMotion}
+                stageReady={stageReady}
+                onProgress={setDualityProgress}
+              />
 
               <CraftView
-                mode={mode}
+                mode="play"
                 reduceMotion={reduceMotion}
                 requestedProjectId={requestedProjectId}
                 onClearRequestedProject={clearRequestedProject}
@@ -611,34 +701,22 @@ export const App: React.FC = () => {
 
               <CapabilitiesSection onOpenProject={(id) => setRequestedProjectId(id)} />
 
-              <NotesView
-                cards={archivedNotes}
-                drafts={drafts}
+              <NotesPreview
+                cards={recentNotes}
+                href={studioHref('notes', 'play')}
                 loading={cloud.loading}
                 loadError={cloud.error}
-                onRetry={cloud.retry}
-                readIds={readIds}
-                modalOpen={modalOpen}
-                reduceMotion={reduceMotion}
-                focusSearch={focusSearch}
-                onSearchFocused={acknowledgeSearchFocus}
-                searchQuery={searchQuery}
-                onChangeSearch={setSearchQuery}
+                onOpenNotes={() => navigate('notes')}
                 onSelectCard={handleSelectCard}
-                onCreateNote={canCreateNote ? openCreateNote : undefined}
               />
 
               <StatementSection />
 
               <StudioFooter
                 accidents={accidents}
-                mode={mode}
+                onNavigate={navigate}
                 onRandomNote={handleRandomNote}
-                onContact={() => navigate('contact')}
-                onExport={handleExportData}
-                onImport={handleImportData}
-                onReset={handleResetSpace}
-                onManage={cloud.enabled ? () => setAdminOpen(true) : undefined}
+                settings={footerSettings}
               />
             </>
           ) : (
@@ -652,13 +730,45 @@ export const App: React.FC = () => {
                   onClearRequestedProject={clearRequestedProject}
                 />
               )}
-              {page === 'about' && <AboutPage mode={mode} reducedMotion={reduceMotion} />}
-              {page === 'contact' && <ContactPage mode={mode} reducedMotion={reduceMotion} />}
+              {page === 'notes' && (
+                <>
+                  {mode === 'play' && (
+                    <NotesDeck
+                      cards={archivedNotes}
+                      interactive={!reduceMotion}
+                      suspended={entryLocked || modalOpen || adminOpen}
+                      loading={cloud.loading}
+                      loadError={cloud.error}
+                      onRetry={cloud.retry}
+                      onScrollTo={scrollTo}
+                      onSelectCard={handleSelectCard}
+                    />
+                  )}
+                  <NotesView
+                    minimal={mode === 'quiet'}
+                    cards={recentNotes}
+                    drafts={drafts}
+                    loading={cloud.loading}
+                    loadError={cloud.error}
+                    onRetry={cloud.retry}
+                    readIds={readIds}
+                    modalOpen={modalOpen}
+                    reduceMotion={reduceMotion}
+                    focusSearch={focusSearch && !entryLocked}
+                    onSearchFocused={acknowledgeSearchFocus}
+                    onScrollToSearch={scrollTo}
+                    searchQuery={searchQuery}
+                    onChangeSearch={setSearchQuery}
+                    onSelectCard={handleSelectCard}
+                    onCreateNote={canCreateNote ? openCreateNote : undefined}
+                  />
+                </>
+              )}
               <NextStudioPage
                 key={page}
                 page={page}
                 mode={mode}
-                automatic={!reduceMotion && !entryLocked && mode === 'play'}
+                automatic={!reduceMotion && !entryLocked && !modalOpen && !adminOpen && mode === 'play'}
                 onNavigate={navigate}
               />
             </>

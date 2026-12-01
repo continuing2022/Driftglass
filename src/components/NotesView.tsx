@@ -5,6 +5,7 @@ import { CATEGORY_META } from '../data/curatedData';
 import { DriftCanvas } from './DriftCanvas';
 
 interface NotesViewProps {
+  minimal: boolean;
   cards: SpaceCard[];
   drafts: SpaceCard[];
   loading: boolean;
@@ -15,6 +16,7 @@ interface NotesViewProps {
   modalOpen: boolean;
   focusSearch: boolean;
   onSearchFocused: () => void;
+  onScrollToSearch: (top: number) => void;
   searchQuery: string;
   onChangeSearch: (query: string) => void;
   onSelectCard: (card: SpaceCard) => void;
@@ -31,6 +33,7 @@ const views = [
 const featuredIds = ['cur-arch-1', 'cur-arch-3', 'cur-arch-2'];
 
 export function NotesView({
+  minimal,
   cards,
   drafts,
   loading,
@@ -41,6 +44,7 @@ export function NotesView({
   modalOpen,
   focusSearch,
   onSearchFocused,
+  onScrollToSearch,
   searchQuery,
   onChangeSearch,
   onSelectCard,
@@ -48,7 +52,9 @@ export function NotesView({
 }: NotesViewProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<CardCategory | 'all'>('all');
-  const [view, setView] = useState<(typeof views)[number]['id']>('list');
+  const [selectedView, setView] = useState<(typeof views)[number]['id']>('list');
+  const view = minimal && selectedView === 'canvas' ? 'list' : selectedView;
+  const Title = minimal ? 'h1' : 'h2';
   const [limit, setLimit] = useState(pageSize);
   const categorySet = useMemo(() => new Set(cards.map((card) => card.category)), [cards]);
   const pinned = useMemo(
@@ -78,10 +84,13 @@ export function NotesView({
 
   useEffect(() => {
     if (!focusSearch) return;
-    searchRef.current?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'instant' : 'smooth' });
-    searchRef.current?.focus({ preventScroll: true });
+    const search = searchRef.current;
+    if (!search) return;
+    const bounds = search.getBoundingClientRect();
+    onScrollToSearch(window.scrollY + bounds.top - (window.innerHeight - bounds.height) / 2);
+    search.focus({ preventScroll: true });
     onSearchFocused();
-  }, [focusSearch, onSearchFocused, reduceMotion]);
+  }, [focusSearch, onScrollToSearch, onSearchFocused]);
 
   const query = searchQuery.trim().replace(/^#/, '').toLowerCase();
   const results = useMemo(
@@ -115,14 +124,14 @@ export function NotesView({
   }
 
   return (
-    <section id="notes" className="notes-section tone-paper" data-tone="paper" aria-labelledby="notes-title">
+    <section id="notes-index" className="notes-section tone-paper" data-tone="paper" aria-labelledby="notes-title">
       <div className="notes-inner">
         <div className="notes-head" data-reveal="">
           <div>
-            <p className="label">(05) Field notes · 工程手记与待解之问</p>
-            <h2 id="notes-title" className="notes-title">
-              工作手记 <em>与思考.</em>
-            </h2>
+            <p className="label">手记索引</p>
+            <Title id="notes-title" className="notes-title">
+              全部手记，<em>按时间排好。</em>
+            </Title>
           </div>
           <p>
             记录一次线上排障、一个架构取舍，
@@ -131,7 +140,7 @@ export function NotesView({
           </p>
         </div>
 
-        {!filtered && view !== 'canvas' && featured.length > 0 && (
+        {!minimal && !filtered && view !== 'canvas' && featured.length > 0 && (
           <div className="notes-featured">
             <p className="label label__dim">精选阅读 · Featured</p>
             <div className="notes-featured__grid">
@@ -199,7 +208,7 @@ export function NotesView({
 
           <div className="notes-tools">
             <div className="notes-views" role="group" aria-label="笔记展示方式">
-              {views.map(({ id, label, icon: Icon }) => (
+              {views.filter(({ id }) => !minimal || id !== 'canvas').map(({ id, label, icon: Icon }) => (
                 <button
                   type="button"
                   key={id}
@@ -323,7 +332,7 @@ export function NotesView({
                   onClick={() => onSelectCard(card)}
                 >
                   <span className="note-row-type">
-                    <b>{String(idx + 1).padStart(2, '0')}</b>
+                    {!minimal && <b>{String(idx + 1).padStart(2, '0')}</b>}
                     {CATEGORY_META[card.category].shortLabel}
                     {card.pinnedRecommend && <Pin size={13} aria-label="已置顶" />}
                   </span>

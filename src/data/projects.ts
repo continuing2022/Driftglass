@@ -5,6 +5,7 @@ import foodNoteRecap from '../assets/resource/foodnote-recap.webp';
 import stomplikeCover from '../assets/resource/stomplike-cover.jpg';
 
 const dailoShot = (name: string) => `${import.meta.env.BASE_URL}shots/dailo/${name}.webp`;
+const workTexture = (id: CraftProject['id']) => `${import.meta.env.BASE_URL}work/${id}.webp`;
 const DEFAULT_STOMPLIKE_DEMO_URL = 'https://continuing2022.github.io/Stomplike/';
 
 function readIframeUrl(value: string | undefined) {
@@ -23,6 +24,7 @@ function readIframeUrl(value: string | undefined) {
 export const CRAFT_PROJECTS: CraftProject[] = [
   {
     id: 'foliora',
+    coverTexture: workTexture('foliora'),
     type: 'web',
     title: 'Foliora',
     subtitle: '支持个人知识库的多模型 AI 助手',
@@ -43,6 +45,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
   {
     id: 'foodnote',
+    coverTexture: workTexture('foodnote'),
     type: 'mobile',
     // Replace each mock with { title, src, alt } as the FoodNote captures arrive.
     // Put new captures under src/assets/resource and import their Vite URLs here.
@@ -70,6 +73,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
   {
     id: 'stomplike',
+    coverTexture: workTexture('stomplike'),
     type: 'web',
     title: 'Stomplike · 跃迁王国',
     subtitle: '横跨三座失落领地的像素动作肉鸽',
@@ -91,6 +95,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
   {
     id: 'feishu-blocks',
+    coverTexture: workTexture('feishu-blocks'),
     type: 'web',
     title: 'Feishu Lite Blocks',
     subtitle: '给 Obsidian 增加段落排版和快捷块插入',
@@ -109,6 +114,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
   {
     id: 'dailo',
+    coverTexture: workTexture('dailo'),
     type: 'mobile',
     demoVideo: dailoDemoVideoUrl,
     screenshots: [
@@ -132,6 +138,7 @@ export const CRAFT_PROJECTS: CraftProject[] = [
   },
   {
     id: 'agent-skills',
+    coverTexture: workTexture('agent-skills'),
     type: 'web',
     title: 'Engineering Agent Skills',
     subtitle: '把跨端迁移和测试设计整理成可复用的工作流程',

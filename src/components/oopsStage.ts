@@ -1,6 +1,7 @@
 import {
   ACESFilmicToneMapping,
   AmbientLight,
+  Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -9,19 +10,24 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
+  Euler,
   ExtrudeGeometry,
   Group,
   IcosahedronGeometry,
+  Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
+  PCFSoftShadowMap,
+  ShadowMaterial,
   OrthographicCamera,
   Plane,
   PlaneGeometry,
   PointLight,
   PMREMGenerator,
+  Quaternion,
   Raycaster,
   Scene,
-  ShadowMaterial,
   ShaderMaterial,
   Shape,
   SphereGeometry,
@@ -35,31 +41,48 @@ import { FontLoader, type FontData } from 'three/addons/loaders/FontLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import typeface from '../assets/make.typeface.json';
+import {
+  DEPTH_LIMIT,
+  FIXED_STEP,
+  FLOOR_DEPTH,
+  FLOOR_THICKNESS,
+  StagePhysics,
+  letterColliders,
+  loadRapier,
+  pieceColliders,
+  type StageRigidBody,
+} from './stagePhysics';
+import type { ColliderDesc, RigidBody } from '@dimforge/rapier3d-compat';
+import { createReelScreens } from './reelScreens';
 
 export interface OopsStageController {
   addAccidentPiece: () => void;
   tidyUp: () => void;
-  playHeroIntro: () => void;
+  playHeroIntro: (quick?: boolean) => void;
   celebrate: () => void;
   setGravity: (enabled: boolean) => void;
   setDualityProgress: (progress: number) => void;
   dispose: () => void;
 }
 
-interface PhysicsBody {
+interface PlaygroundItem {
   mesh: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  rigid?: StageRigidBody;
+  pushAfter?: number;
+}
+
+interface Letter extends PlaygroundItem {
+  mesh: Mesh<ExtrudeGeometry, MeshPhysicalMaterial>;
+  center: Vector3;
   heroHome: Vector3;
   heroRot: Vector3;
   pileHome: Vector3;
   pileRot: Vector3;
-  velocity: Vector3;
-  spin: Vector3;
-  radius: number;
-  halfHeight: number;
-  loose: boolean;
-  isLetter: boolean;
+  released: boolean;
+}
+
+interface DroppedPiece extends PlaygroundItem {
   fade?: number;
-  impactAfter?: number;
 }
 
 interface DebrisItem {
@@ -100,7 +123,7 @@ function createRoundedRectShape(w: number, h: number, r: number): Shape {
   return shape;
 }
 
-function createBangGeometry(): BufferGeometry {
+function createBangGeometry() {
   // Build a sculptural exclamation mark matching oops! hero proportions (tapered stem + round dot)
   const stemShape = new Shape();
   stemShape.moveTo(-0.21, -0.18);
@@ -121,9 +144,7 @@ function createBangGeometry(): BufferGeometry {
     curveSegments: 24,
   };
 
-  const geo = new ExtrudeGeometry([stemShape, dotShape], extrudeSettings);
-  geo.center();
-  return geo;
+  return new ExtrudeGeometry([stemShape, dotShape], extrudeSettings);
 }
 
 const LETTER_SPECS = [
@@ -157,6 +178,7 @@ export function createOopsStage(
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
 
   const sceneTarget = new WebGLRenderTarget(1, 1);
   const postLayer = new Scene();
@@ -168,6 +190,7 @@ export function createOopsStage(
     uniforms: {
       image: { value: sceneTarget.texture },
       energy: { value: 0 },
+      diveSpeed: { value: 0 },
       flash: { value: 0 },
       elapsed: { value: 0 },
     },
@@ -182,17 +205,35 @@ export function createOopsStage(
       varying vec2 screenUv;
       uniform sampler2D image;
       uniform float energy;
+      uniform float diveSpeed;
       uniform float flash;
       uniform float elapsed;
       void main() {
-        vec2 uv = screenUv;
+        vec2 centered = screenUv - 0.5;
+        vec2 uv = 0.5 + centered * (1.0 + diveSpeed * 0.07 * dot(centered, centered));
         float bar = floor(uv.y * 38.0);
         float noise = fract(sin(dot(vec2(bar, floor(elapsed * 29.0)), vec2(23.1, 51.8))) * 47329.17);
         uv.x += step(0.977, noise) * max(0.0, energy - 0.56) * 0.014;
-        vec2 shift = vec2((uv.x - 0.5) * (energy * 0.008 + flash * 0.006), 0.0);
-        vec4 center = texture2D(image, uv);
-        vec4 left = texture2D(image, uv + shift);
-        vec4 right = texture2D(image, uv - shift);
+        vec2 shift = vec2((uv.x - 0.5) * (energy * 0.008 + flash * 0.006), 0.0)
+          + centered * diveSpeed * 0.025;
+        vec4 center = vec4(0.0);
+        vec4 left = vec4(0.0);
+        vec4 right = vec4(0.0);
+        if (diveSpeed > 0.02) {
+          for (int i = 0; i < 9; i++) {
+            vec2 sampleUv = uv + vec2(0.0, (float(i) / 8.0 - 0.5) * diveSpeed * 0.1);
+            center += texture2D(image, sampleUv);
+            left += texture2D(image, sampleUv + shift);
+            right += texture2D(image, sampleUv - shift);
+          }
+          center /= 9.0;
+          left /= 9.0;
+          right /= 9.0;
+        } else {
+          center = texture2D(image, uv);
+          left = texture2D(image, uv + shift);
+          right = texture2D(image, uv - shift);
+        }
         vec3 color = vec3(left.r, center.g, right.b) * (1.0 + flash * 0.2);
         float alpha = max(center.a, max(left.a, right.a) * 0.64);
         float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -221,8 +262,10 @@ export function createOopsStage(
   room.dispose();
   pmrem.dispose();
 
-  const camera = new OrthographicCamera(-6, 6, 3.5, -3.5, 0.1, 60);
-  camera.position.set(0, 0.55, 14);
+  const cameraDistance = 14;
+  const cameraPitch = 11 * Math.PI / 180;
+  const camera = new OrthographicCamera(-6, 6, 3.5, -3.5, 0.1, 80);
+  camera.position.set(0, Math.tan(cameraPitch) * cameraDistance, cameraDistance);
   camera.lookAt(0, 0, 0);
 
   scene.add(new AmbientLight('#fff6ec', 0.78));
@@ -230,11 +273,12 @@ export function createOopsStage(
   const keyLight = new DirectionalLight('#fff4ea', 2.65);
   keyLight.position.set(-3.2, 7.8, 6.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  Object.assign(keyLight.shadow.camera, { left: -9, right: 9, top: 7, bottom: -7, near: 0.5, far: 28 });
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.02;
-  keyLight.shadow.intensity = 0.34;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.radius = 5;
+  Object.assign(keyLight.shadow.camera, { left: -16, right: 16, top: 12, bottom: -10, near: 0.4, far: 42 });
+  keyLight.shadow.bias = -0.00035;
+  keyLight.shadow.normalBias = 0.012;
+  keyLight.shadow.intensity = 0.9;
   scene.add(keyLight);
 
   const rimLight = new PointLight('#9abaff', 28);
@@ -267,34 +311,58 @@ export function createOopsStage(
   const playgroundGroup = new Group();
   scene.add(playgroundGroup);
 
-  const shadowFloor = new Mesh(
-    new PlaneGeometry(40, 20),
-    new ShadowMaterial({ opacity: 0.24 }),
-  );
-  shadowFloor.rotation.x = -Math.PI / 2;
-  shadowFloor.position.y = -1.25;
-  shadowFloor.receiveShadow = true;
-  playgroundGroup.add(shadowFloor);
+  const floorGeometry = new BoxGeometry(1, FLOOR_THICKNESS, FLOOR_DEPTH);
+  const lipGeometry = new BoxGeometry(1, 0.018, 0.028);
+  const skirtGeometry = new BoxGeometry(1, 0.045, 0.02);
+  const seamGeometry = new BoxGeometry(0.016, 0.014, FLOOR_DEPTH * 0.96);
+  // Unlit, so the hero key and point lights cannot wash the stage back into the paper.
+  const floorMaterial = new MeshBasicMaterial({ color: '#d9d5cd' });
+  const pileFloorMaterial = new MeshBasicMaterial({ color: '#e43716' });
+  const floorShadowMaterial = new ShadowMaterial({ opacity: 0.32, color: '#141210' });
+  const lipMaterial = new MeshBasicMaterial({ color: '#f7f5f0' });
+  const skirtMaterial = new MeshBasicMaterial({ color: '#c4beb3' });
+  const seamMaterial = new MeshBasicMaterial({ color: '#b7b1a6' });
+  // Shift the slab toward the camera so its top reads as the ground under the letters,
+  // and the far lip stays on the contact line instead of rising up the back wall.
+  const FLOOR_Z = 3.55;
 
-  const trapdoors = [-1, 1].map((side) => {
-    const pivot = new Group();
-    const slab = new Mesh(
-      new BoxGeometry(1, 0.16, 4.8),
-      new MeshPhysicalMaterial({ color: '#dedbd4', roughness: 0.91, metalness: 0.03 }),
-    );
-    slab.receiveShadow = true;
-    slab.position.y = -0.08;
-    pivot.add(slab);
-    playgroundGroup.add(pivot);
-    return { side, pivot, slab };
-  });
+  function createFloorSlab(material: MeshBasicMaterial, dressed: boolean) {
+    const slab = new Mesh(floorGeometry, material);
+    slab.castShadow = false;
+    const shadow = new Mesh(floorGeometry, floorShadowMaterial);
+    shadow.position.y = 0.01;
+    shadow.receiveShadow = true;
+    shadow.castShadow = false;
+    slab.add(shadow);
+    if (dressed) {
+      const lip = new Mesh(lipGeometry, lipMaterial);
+      lip.position.set(0, FLOOR_THICKNESS / 2 + 0.006, -FLOOR_DEPTH / 2 + 0.02);
+      slab.add(lip);
+      const skirt = new Mesh(skirtGeometry, skirtMaterial);
+      skirt.position.set(0, -FLOOR_THICKNESS / 2 + 0.02, FLOOR_DEPTH / 2 - 0.008);
+      slab.add(skirt);
+    }
+    playgroundGroup.add(slab);
+    return slab;
+  }
+
+  const trapdoors = [-1, 1].map((side) => ({
+    side,
+    slab: createFloorSlab(floorMaterial, true),
+    rigid: undefined as StageRigidBody | undefined,
+  }));
+  const pileFloor = createFloorSlab(pileFloorMaterial, false);
+  pileFloor.visible = false;
+  const floorSeam = new Mesh(seamGeometry, seamMaterial);
+  floorSeam.position.z = FLOOR_Z;
+  playgroundGroup.add(floorSeam);
 
   const font = new FontLoader().parse(typeface as FontData);
-  const letters: PhysicsBody[] = [];
-  const droppedPieces: PhysicsBody[] = [];
+  const letters: Letter[] = [];
+  const droppedPieces: DroppedPiece[] = [];
 
   let cursorX = 0;
-  const letterGeos: BufferGeometry[] = [];
+  const letterGeos: { geo: ExtrudeGeometry; center: Vector3 }[] = [];
 
   for (const spec of LETTER_SPECS) {
     const geo =
@@ -311,13 +379,14 @@ export function createOopsStage(
             bevelSegments: 5,
           });
     geo.computeBoundingBox();
-    geo.center();
-    letterGeos.push(geo);
+    const center = geo.boundingBox!.getCenter(new Vector3());
+    geo.translate(-center.x, -center.y, -center.z);
+    letterGeos.push({ geo, center });
   }
 
   for (let i = 0; i < LETTER_SPECS.length; i++) {
     const spec = LETTER_SPECS[i];
-    const geo = letterGeos[i];
+    const { geo, center } = letterGeos[i];
     geo.computeBoundingBox();
     const bb = geo.boundingBox!;
     const w = bb.max.x - bb.min.x;
@@ -348,7 +417,7 @@ export function createOopsStage(
     );
 
     const pileSpread = [-3.2, -1.5, 0.35, 1.85, 3.35][i] ?? (i - 2) * 1.5;
-    const pileHome = new Vector3(pileSpread, -1.25 + h * 0.44, (i % 2 === 0 ? 1 : -1) * 0.18);
+    const pileHome = new Vector3(pileSpread, 0, (i % 2 === 0 ? 1 : -1) * 0.18);
     const pileRot = new Vector3(0.12, (i - 2) * 0.22, (i % 2 === 0 ? 1 : -1) * 0.48);
 
     letters.push({
@@ -357,12 +426,8 @@ export function createOopsStage(
       heroRot,
       pileHome,
       pileRot,
-      velocity: new Vector3(),
-      spin: new Vector3(),
-      radius: Math.min(w, h) * 0.46,
-      halfHeight: h * 0.47,
-      loose: false,
-      isLetter: true,
+      center,
+      released: false,
     });
     cursorX += w + 0.16;
   }
@@ -465,19 +530,33 @@ export function createOopsStage(
   const lavenderColor = new Color('#e39cff');
   const tempColor = new Color();
 
+  const shell = canvas.closest<HTMLElement>('.studio-shell');
+  const reel = shell?.querySelector<HTMLElement>('.reel');
+  const reelScreens = reel ? createReelScreens(reel, scene, renderer) : undefined;
   let viewportW = window.innerWidth;
   let viewportH = window.innerHeight;
   let halfW = 6;
   let halfH = 3.5;
   let worldPerPx = 0.01;
   let dualityProgress = 0;
-  let smoothedChaos = 0;
   let effectEnergy = 0;
   let gravityEnabled = true;
   let zone: 'hero' | 'falling' | 'parked' | 'pile' = 'hero';
-  let heroIntroStart = Number.POSITIVE_INFINITY;
+  let heroIntroStart = Number.NEGATIVE_INFINITY;
+  let quickIntro = false;
   let heroHoldUntil = Number.POSITIVE_INFINITY;
-  let lastHingeAngle = 0;
+  let hingeAngle = 0;
+  const pileTop = -1.25;
+  const doorGap = 0.02;
+  let heroFloorTop = -0.32 * halfH;
+  let slabWidth = 0;
+  let physics: StagePhysics | undefined;
+  let boundaries: RigidBody | undefined;
+  let fixedPile: StageRigidBody | undefined;
+  let nextPhysicsRetry = 0;
+  let loadingPhysics = false;
+  const pendingPieces: Vector3[] = [];
+  const pieceShapes = new WeakMap<BufferGeometry, ColliderDesc[]>();
   let particleBurst = 0;
   let nextBurst = 0;
   let flash = 0;
@@ -494,10 +573,10 @@ export function createOopsStage(
   const smoothPointer = new Vector2(0, 0);
   const dragPlane = new Plane(new Vector3(0, 0, 1), 0);
   const intersectPt = new Vector3();
-  const dragOffset = new Vector3();
+  const grabLocal = new Vector3();
   const dragTarget = new Vector3();
   const pointerDownPos = new Vector2();
-  let grabbedBody: PhysicsBody | undefined;
+  let grabbedBody: Letter | DroppedPiece | undefined;
   let activePointerId: number | undefined;
   let pointerMoved = false;
   let pointerDownTime = 0;
@@ -506,7 +585,75 @@ export function createOopsStage(
   let pointerMoveX = 0;
   let pointerMoveY = 0;
   let pointerInWindow = false;
-  const hitMeshes = () => [...letters, ...droppedPieces].filter((body) => body.mesh.visible && !body.fade).map((body) => body.mesh);
+  const drivePosition = new Vector3();
+  const driveVelocity = new Vector3();
+  const bodyRotation = new Quaternion();
+  const targetRotation = new Quaternion();
+  const hoverEuler = new Euler();
+  const hingeAxis = new Vector3(0, 0, 1);
+  const slabPosition = new Vector3();
+  const slabRotation = new Quaternion();
+  const floorNormal = new Vector3();
+  const resizeBox = new Box3();
+  const resizeMatrix = new Matrix4();
+  const unitScale = new Vector3(1, 1, 1);
+
+  function pickBody() {
+    const items = [...letters, ...droppedPieces].filter(({ mesh, rigid }) => mesh.visible && rigid?.body.isEnabled());
+    const hit = raycaster.intersectObjects(items.map(({ mesh }) => mesh), false)[0];
+    const item = hit && items.find(({ mesh }) => mesh === hit.object);
+    if (item) return { item, point: hit.point };
+  }
+
+  function positionTrapdoors(advance: boolean) {
+    for (const { side, slab, rigid } of trapdoors) {
+      slabRotation.setFromAxisAngle(hingeAxis, side * hingeAngle);
+      slabPosition.set(-side * slabWidth / 2, -FLOOR_THICKNESS / 2, 0).applyQuaternion(slabRotation);
+      slabPosition.x += side * (slabWidth + doorGap / 2);
+      slabPosition.y += heroFloorTop;
+      slabPosition.z += FLOOR_Z;
+      if (advance && rigid) {
+        rigid.body.setNextKinematicTranslation(slabPosition);
+        rigid.body.setNextKinematicRotation(slabRotation);
+      } else {
+        slab.position.copy(slabPosition);
+        slab.quaternion.copy(slabRotation);
+      }
+    }
+  }
+
+  function rebuildSurfaces() {
+    positionTrapdoors(false);
+    pileFloor.position.set(0, pileTop - FLOOR_THICKNESS / 2, FLOOR_Z);
+    floorSeam.position.set(0, heroFloorTop + 0.012, FLOOR_Z);
+    if (!physics) return;
+    const { rapier } = physics;
+    if (fixedPile) physics.remove(fixedPile);
+    if (boundaries) physics.removeBoundary(boundaries);
+
+    const slabCollider = (width: number) => rapier.ColliderDesc.cuboid(width / 2, FLOOR_THICKNESS / 2, FLOOR_DEPTH / 2)
+      .setFriction(1.1).setRestitution(0.08).setContactSkin(0.003);
+    for (const door of trapdoors) {
+      if (door.rigid) physics.remove(door.rigid);
+      door.rigid = physics.add(door.slab, rapier.RigidBodyDesc.kinematicPositionBased().setEnabled(zone !== 'pile'),
+        [slabCollider(slabWidth)]);
+    }
+
+    fixedPile = physics.add(pileFloor, rapier.RigidBodyDesc.fixed().setEnabled(zone === 'pile'), [slabCollider(slabWidth * 2)]);
+    const top = halfH * 2 + 8;
+    const bottom = -Math.max(halfH * 4, 15);
+    const wallHeight = (top - bottom) / 2;
+    const wallY = (top + bottom) / 2;
+    const wall = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+      rapier.ColliderDesc.cuboid(w, h, d).setTranslation(x, y, z).setFriction(0.42).setRestitution(0.1);
+    boundaries = physics.addBoundary([
+      wall(0.4, wallHeight, DEPTH_LIMIT + 0.8, -halfW - 0.4, wallY, 0),
+      wall(0.4, wallHeight, DEPTH_LIMIT + 0.8, halfW + 0.4, wallY, 0),
+      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, -DEPTH_LIMIT - 0.4),
+      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, DEPTH_LIMIT + 0.4),
+      wall(halfW + 0.8, 0.4, DEPTH_LIMIT + 0.8, 0, top + 0.4, 0),
+    ]);
+  }
 
   function resize() {
     viewportW = window.innerWidth;
@@ -516,12 +663,32 @@ export function createOopsStage(
     halfW = Math.max(totalWordWidth / (viewportW < 640 ? 1.78 : 1.52), 2.9 * aspect);
     halfH = halfW / aspect;
     worldPerPx = (2 * halfH) / viewportH;
-    for (const { side, pivot, slab } of trapdoors) {
-      const width = halfW * 1.15;
-      pivot.position.x = side * width;
-      slab.position.x = -side * (width / 2 + 0.012);
-      slab.scale.x = width - 0.025;
+    const oldFloorTop = heroFloorTop;
+    heroFloorTop = -0.32 * halfH;
+    slabWidth = halfW + 0.4;
+    for (const { slab } of trapdoors) slab.scale.x = slabWidth;
+    pileFloor.scale.x = slabWidth * 2;
+
+    if (physics) {
+      for (const { mesh, rigid } of [...letters, ...droppedPieces]) {
+        if (!rigid) continue;
+        mesh.geometry.computeBoundingBox();
+        resizeMatrix.compose(rigid.position, rigid.rotation, unitScale);
+        resizeBox.copy(mesh.geometry.boundingBox!).applyMatrix4(resizeMatrix);
+        const correctionX = Math.max(0, -halfW + 0.02 - resizeBox.min.x)
+          - Math.max(0, resizeBox.max.x - halfW + 0.02);
+        const correctionY = zone === 'hero' && hingeAngle < 0.1 && heroFloorTop !== oldFloorTop
+          ? Math.max(0, heroFloorTop + 0.008 - resizeBox.min.y)
+          : 0;
+        if (correctionX || correctionY) {
+          drivePosition.copy(rigid.position);
+          drivePosition.x += correctionX;
+          drivePosition.y += correctionY;
+          physics.teleport(rigid, drivePosition, rigid.rotation);
+        }
+      }
     }
+    rebuildSurfaces();
 
     camera.left = -halfW;
     camera.right = halfW;
@@ -533,8 +700,43 @@ export function createOopsStage(
     resizePostLayer();
   }
 
-  function spawnPiece(worldX: number, worldY: number, groupOffsetY: number, count = true) {
+  function spawnPiece(worldX: number, worldY: number, count = true) {
+    const drop = gravityEnabled || zone !== 'hero';
+    const floor = zone === 'pile' ? pileTop : heroFloorTop;
+    const position = new Vector3(
+      worldX,
+      drop
+        ? Math.max(floor + 0.7, halfH - playgroundGroup.position.y) + 0.75 + Math.random() * 0.55
+        : Math.max(floor + 0.42, worldY - playgroundGroup.position.y),
+      drop ? (Math.random() - 0.5) * 0.92 : 0.47,
+    );
+    if (count) callbacks.onAccident();
+    if (physics) {
+      addPiece(position);
+    } else {
+      if (pendingPieces.length >= 34) pendingPieces.shift();
+      pendingPieces.push(position);
+    }
+  }
+
+  function addPiece(position: Vector3) {
+    if (!physics) return;
+    const drop = gravityEnabled || zone !== 'hero';
     const geo = sharedGeometries[Math.floor(Math.random() * sharedGeometries.length)];
+    let colliders = pieceShapes.get(geo);
+    if (!colliders) {
+      colliders = pieceColliders(physics.rapier, geo);
+      pieceShapes.set(geo, colliders);
+    }
+    const rotation = new Quaternion().setFromEuler(hoverEuler.set(Math.random() * 3, Math.random() * 3, Math.random() * 3));
+    // Query the launch pose with the same colliders the piece will use.
+    const ceiling = halfH * 2 + 7.5;
+    const floor = zone === 'pile' ? pileTop : heroFloorTop;
+    position.x = Math.max(-halfW + 0.43, Math.min(halfW - 0.43, position.x));
+    position.y = Math.max(floor + 0.42, Math.min(position.y, ceiling));
+    if (!physics.findClearDropHeight(position, rotation, colliders, ceiling)) return;
+
+    if (!geo.boundingBox) geo.computeBoundingBox();
     const colorIdx = droppedPieces.length % PIECE_COLORS.length;
     const isChrome = colorIdx === 3;
     const mat = new MeshPhysicalMaterial({
@@ -544,40 +746,21 @@ export function createOopsStage(
       clearcoat: 0.78,
     });
     const mesh = new Mesh(geo, mat);
-    mesh.position.set(
-      worldX,
-      gravityEnabled || zone === 'pile' ? halfH - groupOffsetY + 0.85 + Math.random() * 0.65 : worldY - groupOffsetY,
-      0.72,
-    );
-    mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    mesh.position.copy(position);
+    mesh.quaternion.copy(rotation);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     playgroundGroup.add(mesh);
 
-    droppedPieces.push({
-      mesh,
-      heroHome: mesh.position.clone(),
-      heroRot: new Vector3(),
-      pileHome: mesh.position.clone(),
-      pileRot: new Vector3(),
-      velocity: new Vector3(
-        (Math.random() - 0.5) * 3.2,
-        gravityEnabled || zone === 'pile' ? -3.4 : (Math.random() - 0.5) * 2.4,
-        0,
-      ),
-      spin: new Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5),
-      radius: 0.29,
-      halfHeight: 0.29,
-      loose: true,
-      isLetter: false,
-    });
-
-    if (droppedPieces.length > 24) {
-      const oldest = droppedPieces.shift()!;
-      oldest.mesh.removeFromParent();
-      oldest.mesh.material.dispose();
-    }
-    if (count) callbacks.onAccident();
+    const rigid = physics.addDynamic(mesh, colliders);
+    rigid.body.setLinvel({ x: (Math.random() - 0.5) * 2.4, y: drop ? -2.6 : (Math.random() - 0.5) * 1.6, z: 0 }, true);
+    rigid.body.setAngvel({
+      x: (Math.random() - 0.5) * 4, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 4,
+    }, true);
+    rigid.body.setGravityScale(Number(drop), true);
+    const live = droppedPieces.filter(({ fade }) => fade === undefined);
+    if (live.length >= 34) fadePiece(live[0]);
+    droppedPieces.push({ mesh, rigid });
   }
 
   function isInteractiveDomTarget(target: EventTarget | null): boolean {
@@ -618,9 +801,7 @@ export function createOopsStage(
     if (!isInsidePlaygroundZone(event.clientX, event.clientY)) return;
 
     updateRaycaster(event.clientX, event.clientY);
-    const hitMesh = raycaster.intersectObjects(hitMeshes(), false)[0]?.object;
-    const allBodies = [...letters, ...droppedPieces];
-    const body = hitMesh ? allBodies.find((b) => b.mesh === hitMesh) : undefined;
+    const hit = pickBody();
 
     activePointerId = event.pointerId;
     pointerDownPos.set(event.clientX, event.clientY);
@@ -628,19 +809,14 @@ export function createOopsStage(
     pointerDownTime = event.timeStamp;
     pointerDownScroll = window.scrollY;
 
-    if (body) {
-      grabbedBody = body;
+    if (hit) {
+      grabbedBody = hit.item;
       document.documentElement.dataset.stageGrabbing = '1';
       document.documentElement.dataset.stageCursor = '拖拽';
-      const worldPos = body.mesh.getWorldPosition(new Vector3());
-      dragPlane.setComponents(0, 0, 1, -worldPos.z);
-      if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-        dragOffset.copy(worldPos).sub(intersectPt);
-      } else {
-        dragOffset.set(0, 0, 0);
-      }
-      dragTarget.copy(body.mesh.position);
-      body.velocity.set(0, 0, 0);
+      grabLocal.copy(hit.item.mesh.worldToLocal(hit.point.clone()));
+      dragPlane.setComponents(0, 0, 1, -Math.max(-DEPTH_LIMIT + 0.08, Math.min(DEPTH_LIMIT - 0.08, hit.point.z)));
+      dragTarget.copy(hit.point);
+      hit.item.rigid?.body.wakeUp();
     }
   }
 
@@ -669,12 +845,8 @@ export function createOopsStage(
         if (event.cancelable && event.pointerType === 'touch') event.preventDefault();
         updateRaycaster(event.clientX, event.clientY);
         if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-          const localTarget = intersectPt.clone().add(dragOffset);
-          localTarget.y -= playgroundGroup.position.y;
-          dragTarget.copy(localTarget);
-          dragTarget.x = Math.max(-halfW + grabbedBody.radius, Math.min(halfW - grabbedBody.radius, dragTarget.x));
-          const minGround = shadowFloor.position.y + grabbedBody.halfHeight;
-          dragTarget.y = Math.max(minGround, dragTarget.y);
+          dragTarget.copy(intersectPt);
+          dragTarget.x = Math.max(-halfW, Math.min(halfW, dragTarget.x));
         }
         return;
       }
@@ -688,17 +860,18 @@ export function createOopsStage(
     }
 
     updateRaycaster(event.clientX, event.clientY);
-    const hit = raycaster.intersectObjects(hitMeshes(), false)[0];
+    const hit = pickBody();
     document.documentElement.dataset.stageCursor = hit ? '拖拽' : '投放';
-    if (!hit || speed < 0.85 || activePointerId !== undefined) return;
-    const body = [...letters, ...droppedPieces].find(({ mesh }) => mesh === hit.object);
-    if (!body || (body.impactAfter ?? 0) > elapsed) return;
-    body.impactAfter = elapsed + 0.15;
-    const impulse = Math.min(speed, 3) * 1.25 / speed;
-    body.velocity.x += dx * impulse;
-    body.velocity.y += -dy * impulse + 0.4;
-    body.spin.z += dx * 1.4;
-    if (gravityEnabled && body.isLetter && elapsed > heroIntroStart + 1.1) body.loose = true;
+    if (!hit || speed < 0.85 || activePointerId !== undefined || (hit.item.pushAfter ?? 0) > elapsed) return;
+    const rigid = hit.item.rigid?.body;
+    if (!rigid) return;
+    hit.item.pushAfter = elapsed + 0.15;
+    const force = Math.min(speed, 3.2) * 0.92 * rigid.mass() / speed;
+    hit.point.y -= playgroundGroup.position.y;
+    rigid.applyImpulseAtPoint({ x: dx * force, y: -dy * force + 0.32 * rigid.mass(), z: -force * 0.14 }, hit.point, true);
+    if (gravityEnabled && zone === 'hero' && 'heroHome' in hit.item && elapsed > heroIntroStart + 1.1) {
+      hit.item.released = true;
+    }
   }
 
   function onPointerUp(event: PointerEvent) {
@@ -708,28 +881,22 @@ export function createOopsStage(
       && Math.abs(window.scrollY - pointerDownScroll) < 8
       && isInsidePlaygroundZone(event.clientX, event.clientY);
 
-    if (grabbedBody) {
-      if (isRelease) {
-        grabbedBody.loose = gravityEnabled || zone === 'pile' || !grabbedBody.isLetter;
-        grabbedBody.spin.set(
-          (Math.random() - 0.5) * 2,
-          (Math.random() - 0.5) * 2,
-          Math.max(-5, Math.min(5, -grabbedBody.velocity.x * 0.5)),
-        );
-        if (grabbedBody.velocity.length() > 8) callbacks.onAccident();
-      } else {
-        grabbedBody.velocity.set(0, 0, 0);
+    const rigid = grabbedBody?.rigid?.body;
+    if (rigid) {
+      const velocity = rigid.linvel();
+      if (!isRelease) rigid.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      if (isRelease && Math.hypot(velocity.x, velocity.y, velocity.z) > 8) callbacks.onAccident();
+      if (isRelease && gravityEnabled && grabbedBody && 'heroHome' in grabbedBody) {
+        grabbedBody.released = true;
       }
     } else if (isRelease && tap) {
       updateRaycaster(event.clientX, event.clientY);
-      if (raycaster.ray.intersectPlane(dragPlane.setComponents(0, 0, 1, -0.72), intersectPt)) {
-        spawnPiece(intersectPt.x, intersectPt.y, playgroundGroup.position.y);
+      if (raycaster.ray.intersectPlane(dragPlane.setComponents(0, 0, 1, -0.47), intersectPt)) {
+        spawnPiece(intersectPt.x, intersectPt.y);
       }
     }
 
-    grabbedBody = undefined;
-    activePointerId = undefined;
-    delete document.documentElement.dataset.stageGrabbing;
+    releasePointer();
   }
 
   function updateDualityBlob(elapsed: number, chaos: number) {
@@ -804,7 +971,171 @@ export function createOopsStage(
   let elapsed = 0;
   let disposed = false;
   let contextAvailable = true;
-  const deltaVec = new Vector3();
+
+  function letterIsRevealed(index: number) {
+    return zone !== 'hero' || quickIntro || elapsed >= heroIntroStart + index * 0.094;
+  }
+
+  function needsHover(letter: Letter, index: number) {
+    return zone === 'hero' && (!gravityEnabled ||
+      (!letter.released && elapsed < heroHoldUntil + (letters.length - 1 - index) * 0.16));
+  }
+
+  function hoverPose(letter: Letter, index: number) {
+    drivePosition.copy(letter.heroHome);
+    drivePosition.y += Math.sin(elapsed * 1.6 + index * 0.75) * 0.06;
+    targetRotation.setFromEuler(hoverEuler.set(
+      letter.heroRot.x + smoothPointer.y * 0.06,
+      letter.heroRot.y + smoothPointer.x * 0.1,
+      letter.heroRot.z,
+    ));
+  }
+
+  function advanceHinge(dt: number, physical: boolean) {
+    const opening = zone !== 'hero';
+    const target = opening ? 1.42 : 0;
+    hingeAngle += (target - hingeAngle) * (1 - Math.exp(-dt * (opening ? 10.5 : 7)));
+    if (Math.abs(target - hingeAngle) < 0.0001) hingeAngle = target;
+    positionTrapdoors(physical);
+  }
+
+  function driveBodies() {
+    advanceHinge(FIXED_STEP, true);
+    for (const [index, letter] of letters.entries()) {
+      const rigid = letter.rigid?.body;
+      if (!rigid?.isEnabled()) continue;
+      const hover = needsHover(letter, index);
+      const scale = Number(!hover && grabbedBody !== letter);
+      if (rigid.gravityScale() !== scale) rigid.setGravityScale(scale, true);
+      if (!hover || grabbedBody === letter) continue;
+
+      hoverPose(letter, index);
+      const linear = rigid.linvel();
+      drivePosition.sub(rigid.translation()).multiplyScalar(5.2).clampLength(0, 13);
+      driveVelocity.set(linear.x, linear.y, linear.z).lerp(drivePosition, 0.24);
+      rigid.setLinvel(driveVelocity, true);
+
+      const rotation = rigid.rotation();
+      bodyRotation.set(rotation.x, rotation.y, rotation.z, rotation.w).invert();
+      targetRotation.multiply(bodyRotation);
+      const { x, y, z, w } = targetRotation;
+      const sinHalfAngle = Math.hypot(x, y, z);
+      const angle = 2 * Math.atan2(sinHalfAngle, Math.abs(w));
+      drivePosition.set(x, y, z).multiplyScalar(sinHalfAngle > 1e-5 ? Math.sign(w) * angle * 4.4 / sinHalfAngle : 0);
+      const spin = rigid.angvel();
+      rigid.setAngvel(driveVelocity.set(spin.x, spin.y, spin.z).lerp(drivePosition, 0.24), true);
+    }
+
+    for (const piece of droppedPieces) {
+      const rigid = piece.rigid?.body;
+      if (!rigid) continue;
+      const scale = Number(piece !== grabbedBody && (gravityEnabled || zone !== 'hero'));
+      if (rigid.gravityScale() !== scale) rigid.setGravityScale(scale, true);
+    }
+
+    const grabbed = grabbedBody?.rigid?.body;
+    if (grabbed) {
+      const q = grabbed.rotation();
+      drivePosition.copy(grabLocal).applyQuaternion(bodyRotation.set(q.x, q.y, q.z, q.w)).add(grabbed.translation());
+      driveVelocity.copy(dragTarget);
+      driveVelocity.y -= playgroundGroup.position.y;
+      grabbed.setLinvel(driveVelocity.sub(drivePosition).multiplyScalar(16).clampLength(0, 29), true);
+      const spin = grabbed.angvel();
+      grabbed.setAngvel(driveVelocity.set(spin.x, spin.y, spin.z).multiplyScalar(0.86), true);
+    }
+  }
+
+  function keepRenderedContact({ mesh, rigid }: PlaygroundItem, floor: number) {
+    if (!rigid || !mesh.visible || mesh.position.y <= floor) return;
+    const bounds = mesh.geometry.boundingBox!;
+    floorNormal.set(0, 1, 0).applyQuaternion(bodyRotation.copy(mesh.quaternion).invert());
+    const { x, y, z } = floorNormal;
+    const bound = x * (x < 0 ? bounds.max.x : bounds.min.x)
+      + y * (y < 0 ? bounds.max.y : bounds.min.y)
+      + z * (z < 0 ? bounds.max.z : bounds.min.z);
+    if (mesh.position.y + bound >= floor) return;
+
+    // The interpolated pose can overshoot a contact even when both simulated
+    // poses clear it. Use the drawn bevel vertices for this presentation fix.
+    const vertices = mesh.geometry.getAttribute('position');
+    let bottom = Infinity;
+    for (let i = 0; i < vertices.count; i++) {
+      bottom = Math.min(bottom, x * vertices.getX(i) + y * vertices.getY(i) + z * vertices.getZ(i));
+    }
+    mesh.position.y = Math.max(mesh.position.y, floor - bottom);
+  }
+
+  function updatePlayground(dt: number, physicsDt: number, inPile: boolean, overDuality: boolean) {
+    const active = playgroundGroup.visible && zone !== 'parked';
+    for (const door of trapdoors) {
+      door.slab.visible = !inPile && !overDuality;
+      if (door.rigid && door.rigid.body.isEnabled() !== !inPile) door.rigid.body.setEnabled(!inPile);
+    }
+    pileFloor.visible = inPile;
+    floorSeam.visible = !inPile && !overDuality && hingeAngle < 0.05;
+    if (fixedPile && fixedPile.body.isEnabled() !== inPile) fixedPile.body.setEnabled(inPile);
+
+    for (const [index, letter] of letters.entries()) {
+      const enabled = active && letterIsRevealed(index);
+      letter.mesh.visible = enabled && !overDuality;
+      if (letter.rigid && letter.rigid.body.isEnabled() !== enabled) letter.rigid.body.setEnabled(enabled);
+      if (!physics && enabled && zone === 'hero') {
+        hoverPose(letter, index);
+        letter.mesh.position.lerp(drivePosition, 1 - Math.exp(-dt * 5));
+        letter.mesh.quaternion.slerp(targetRotation, 1 - Math.exp(-dt * 5));
+      }
+    }
+
+    if (physics && active) {
+      physics.step(physicsDt, zone === 'falling' ? 0.6 : 1, driveBodies, callbacks.onAccident, elapsed);
+      if (inPile || (zone === 'hero' && hingeAngle === 0)) {
+        const floor = inPile ? pileTop : heroFloorTop;
+        for (const letter of letters) keepRenderedContact(letter, floor);
+        for (const piece of droppedPieces) keepRenderedContact(piece, floor);
+      }
+    } else if (!physics && active) {
+      advanceHinge(dt, false);
+    }
+
+    for (let index = droppedPieces.length - 1; index >= 0; index--) {
+      const piece = droppedPieces[index];
+      if (piece.fade !== undefined) {
+        piece.fade -= dt * 2.4;
+        piece.mesh.scale.setScalar(Math.max(0, piece.fade));
+      }
+      if ((piece.fade ?? 1) > 0 && piece.mesh.position.y + playgroundGroup.position.y > -halfH * 3) continue;
+      droppedPieces.splice(index, 1);
+      removePiece(piece);
+    }
+  }
+
+  function initializePhysics() {
+    if (loadingPhysics || physics || disposed || elapsed < nextPhysicsRetry) return;
+    loadingPhysics = true;
+    void loadRapier().then((rapier) => {
+      if (disposed) return;
+      const colliders = letters.map((letter, index) =>
+        letterColliders(rapier, letter.mesh.geometry, letter.center, LETTER_SPECS[index].char));
+      physics = new StagePhysics(rapier);
+      rebuildSurfaces();
+      for (const [index, letter] of letters.entries()) {
+        letter.rigid = physics.addDynamic(letter.mesh, colliders[index], zone !== 'parked' && letterIsRevealed(index));
+      }
+      for (const position of pendingPieces.splice(0)) addPiece(position);
+    }).catch(() => {
+      if (disposed) return;
+      physics?.dispose();
+      physics = undefined;
+      boundaries = undefined;
+      fixedPile = undefined;
+      for (const door of trapdoors) door.rigid = undefined;
+      for (const item of [...letters, ...droppedPieces]) item.rigid = undefined;
+      removePieces();
+      nextPhysicsRetry = elapsed + 3;
+    }).finally(() => {
+      loadingPhysics = false;
+    });
+  }
 
   function tick(now: number) {
     if (disposed || !contextAvailable) return;
@@ -830,185 +1161,46 @@ export function createOopsStage(
       zone = 'falling';
       releasePointer();
       callbacks.onAccident();
-      for (const [index, body] of letters.entries()) {
-        body.loose = true;
-        body.velocity.y = Math.min(body.velocity.y, -0.55 - index * 0.1);
-        body.spin.z += (index % 2 ? 1 : -1) * 1.4;
-        if (!Number.isFinite(heroIntroStart)) body.mesh.position.copy(body.heroHome);
-      }
     } else if (zone !== 'pile' && nearPile) {
       zone = 'pile';
       callbacks.onAccident();
       releasePointer();
-      for (const [index, body] of letters.entries()) {
-        body.loose = true;
-        body.mesh.visible = true;
-        body.mesh.position.set(
-          body.pileHome.x * Math.min(1, halfW / 5.4) + (Math.random() - 0.5) * 0.5,
-          halfH + index * 0.88,
-          body.pileHome.z,
-        );
-        body.mesh.rotation.set(body.pileRot.x, body.pileRot.y, body.pileRot.z);
-        body.velocity.set((Math.random() - 0.5) * 1.8, -2.2 - index * 0.38, 0);
-        body.spin.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3.2);
-      }
       removePieces();
-    } else if (zone === 'pile' && !nearPile) {
+      for (const [index, letter] of letters.entries()) {
+        letter.mesh.position.set(
+          letter.pileHome.x * Math.min(1, halfW / 5.4),
+          halfH + index * 1.1,
+          letter.pileHome.z,
+        );
+        letter.mesh.rotation.set(letter.pileRot.x, letter.pileRot.y, letter.pileRot.z);
+        resetLetter(letter);
+        letter.rigid?.body.setLinvel({ x: (index - 2) * -0.45, y: -2.2, z: 0 }, true);
+        letter.rigid?.body.setAngvel({ x: 0.35, y: (index % 2 ? 1 : -1) * 0.6, z: 0.24 }, true);
+      }
+    } else if ((zone === 'pile' && !nearPile) || (zone === 'falling' && (
+      scrollY >= heroHeight * 1.65 || (physics && letters.every(({ mesh }) => mesh.position.y + playgroundGroup.position.y < -halfH - 1.5))
+    ))) {
       zone = 'parked';
       releasePointer();
       removePieces();
     }
 
     const inPile = zone === 'pile';
-    const hingeTarget = zone === 'hero' ? 0 : 1.42;
-    lastHingeAngle += (hingeTarget - lastHingeAngle) * (1 - Math.exp(-dt * (hingeTarget ? 6.5 : 4.5)));
-    for (const { side, pivot } of trapdoors) {
-      pivot.rotation.z = side * lastHingeAngle;
-      pivot.visible = !inPile;
-    }
-
     if (inPile && pileRect) {
       const pileBottomWorldY = -((pileRect.bottom / viewportH) - 0.5) * (2 * halfH);
-      playgroundGroup.position.y = pileBottomWorldY + 1.25;
-      shadowFloor.position.y = -1.25;
-      shadowFloor.visible = true;
+      playgroundGroup.position.y = pileBottomWorldY - pileTop;
     } else {
-      // The camera follows the document through the opening, then leaves the falling bodies behind.
       playgroundGroup.position.y = -scrollY * worldPerPx;
-      shadowFloor.position.y = -0.32 * halfH;
-      shadowFloor.visible = false;
-      for (const { pivot } of trapdoors) pivot.position.y = shadowFloor.position.y;
     }
-    playgroundGroup.visible = inPile || scrollY < heroHeight * 1.65;
+    playgroundGroup.visible = zone !== 'parked' && (inPile || scrollY < heroHeight * 1.65);
 
+    initializePhysics();
     if (particleBurst && elapsed >= nextBurst) {
       if (zone === 'hero' || inPile) {
-        spawnPiece((Math.random() - 0.5) * halfW * 1.55, halfH * 0.42, playgroundGroup.position.y, false);
+        spawnPiece((Math.random() - 0.5) * halfW * 1.55, halfH * 0.42, false);
       }
       particleBurst--;
       nextBurst = elapsed + 0.06;
-    }
-
-    for (let index = droppedPieces.length - 1; index >= 0; index--) {
-      const piece = droppedPieces[index];
-      if (piece.fade !== undefined) {
-        piece.fade -= dt * 2.4;
-        piece.mesh.scale.setScalar(Math.max(0, piece.fade));
-      }
-      if ((piece.fade ?? 1) > 0 && piece.mesh.position.y + playgroundGroup.position.y > -halfH * 3) continue;
-      droppedPieces.splice(index, 1);
-      piece.mesh.removeFromParent();
-      piece.mesh.material.dispose();
-    }
-
-    // Step physics for playgroundGroup bodies when visible
-    if (playgroundGroup.visible && zone !== 'parked') {
-      const physicsDt = zone === 'falling' ? dt * 0.6 : dt;
-      const floorY = shadowFloor.position.y;
-      const allBodies = [...letters, ...droppedPieces];
-      for (const [idx, body] of allBodies.entries()) {
-        const { mesh, heroHome, heroRot, velocity, radius, halfHeight } = body;
-        if (body === grabbedBody) {
-          deltaVec.copy(dragTarget).sub(mesh.position).multiplyScalar(0.46);
-          mesh.position.add(deltaVec);
-          velocity.multiplyScalar(0.62).addScaledVector(deltaVec, 0.38 / dt);
-          mesh.rotation.z += (-velocity.x * 0.04 - mesh.rotation.z) * 0.16;
-        } else if (body.isLetter && zone === 'hero' && !body.loose) {
-          const sinceStart = elapsed - heroIntroStart;
-          const startDelay = idx * 0.094;
-          if (sinceStart < startDelay) {
-            mesh.visible = false;
-            continue;
-          }
-
-          mesh.visible = true;
-          deltaVec.copy(heroHome);
-          deltaVec.y += Math.sin(elapsed * 1.6 + idx * 0.75) * 0.06;
-          deltaVec.sub(mesh.position);
-          velocity.addScaledVector(deltaVec, dt * 34).multiplyScalar(Math.exp(-dt * 5.6));
-          mesh.position.addScaledVector(velocity, dt);
-          const rotationWeight = 1 - Math.exp(-dt * 5);
-          mesh.rotation.x += (heroRot.x + smoothPointer.y * 0.06 - mesh.rotation.x) * rotationWeight;
-          mesh.rotation.y += (heroRot.y + smoothPointer.x * 0.1 - mesh.rotation.y) * rotationWeight;
-          mesh.rotation.z += (heroRot.z - mesh.rotation.z) * rotationWeight;
-          if (gravityEnabled && elapsed > heroHoldUntil + (letters.length - 1 - idx) * 0.16) {
-            body.loose = true;
-            body.spin.set(0.22, (idx % 2 ? 1 : -1) * 0.66, (idx % 2 ? -1 : 1) * (0.32 + idx * 0.1));
-            body.velocity.x += (idx - 2) * 0.21;
-          }
-        } else {
-          mesh.visible = true;
-          if (gravityEnabled || zone !== 'hero') velocity.y -= physicsDt * 12;
-          mesh.position.addScaledVector(velocity, physicsDt);
-          mesh.rotation.x += body.spin.x * physicsDt * 0.45;
-          mesh.rotation.y += body.spin.y * physicsDt * 0.45;
-          mesh.rotation.z += body.spin.z * physicsDt;
-          body.spin.multiplyScalar(gravityEnabled ? 0.991 : 0.997);
-          velocity.multiplyScalar(Math.exp(-physicsDt * (gravityEnabled || zone !== 'hero' ? 0.24 : 0.6)));
-
-          const wallX = halfW - radius;
-          if (Math.abs(mesh.position.x) > wallX) {
-            mesh.position.x = Math.sign(mesh.position.x) * wallX;
-            velocity.x *= -0.66;
-          }
-          const ceilY = halfH - playgroundGroup.position.y - radius;
-          if (inPile && mesh.position.y > ceilY && velocity.y > 0) {
-            mesh.position.y = ceilY;
-            velocity.y = -Math.abs(velocity.y) * 0.5;
-          }
-          const hasFloor = inPile || lastHingeAngle < 0.22
-            || Math.abs(mesh.position.x) > halfW * 1.15 * (1 - Math.cos(lastHingeAngle)) + radius * 0.4;
-          const doorDrop = !inPile && lastHingeAngle > 0.01
-            ? Math.max(0, halfW * 1.15 - Math.abs(mesh.position.x)) * Math.tan(lastHingeAngle)
-            : 0;
-          const groundY = floorY - doorDrop + Math.max(radius * 0.88, halfHeight * Math.abs(Math.cos(mesh.rotation.z)));
-          if (hasFloor && mesh.position.y < groundY && velocity.y <= 0) {
-            mesh.position.y = groundY;
-            velocity.y = Math.abs(velocity.y) > 0.38 ? Math.abs(velocity.y) * 0.36 : 0;
-            velocity.x *= 0.9;
-            body.spin.multiplyScalar(0.88);
-          }
-        }
-      }
-
-      // Pairwise collisions
-      for (let i = 0; i < allBodies.length; i++) {
-        if (!allBodies[i].mesh.visible) continue;
-        for (let j = i + 1; j < allBodies.length; j++) {
-          const a = allBodies[i];
-          const b = allBodies[j];
-          if (!b.mesh.visible || a.fade || b.fade) continue;
-          const aActive = a.loose || a === grabbedBody;
-          const bActive = b.loose || b === grabbedBody;
-          if (!aActive && !bActive) continue;
-          deltaVec.copy(b.mesh.position).sub(a.mesh.position);
-          deltaVec.z = 0;
-          const dist = deltaVec.length();
-          const overlap = a.radius + b.radius - dist;
-          if (overlap <= 0 || dist < 0.005) continue;
-          deltaVec.multiplyScalar(1 / dist);
-          const relSpeed = a.velocity.dot(deltaVec) - b.velocity.dot(deltaVec);
-          if (relSpeed > 2.1) {
-            if (!aActive) {
-              a.loose = true;
-              a.spin.z = relSpeed * 0.3;
-            }
-            if (!bActive) {
-              b.loose = true;
-              b.spin.z = -relSpeed * 0.3;
-            }
-          }
-          if (a.loose && a !== grabbedBody) a.mesh.position.addScaledVector(deltaVec, -overlap * 0.5);
-          if (b.loose && b !== grabbedBody) b.mesh.position.addScaledVector(deltaVec, overlap * 0.5);
-          if (relSpeed <= 0) continue;
-          if (relSpeed > 7 && (a.impactAfter ?? 0) <= elapsed && (b.impactAfter ?? 0) <= elapsed) {
-            a.impactAfter = b.impactAfter = elapsed + 0.65;
-            callbacks.onAccident();
-          }
-          if (a.loose && a !== grabbedBody) a.velocity.addScaledVector(deltaVec, -relSpeed * 0.72);
-          if (b.loose && b !== grabbedBody) b.velocity.addScaledVector(deltaVec, relSpeed * 0.72);
-        }
-      }
     }
 
     // The same debris is reused in two document sections, independently of dropped toys.
@@ -1017,6 +1209,9 @@ export function createOopsStage(
     const statement = document.querySelector('.statement')?.getBoundingClientRect();
     const blobRect = document.querySelector('[data-anchor="blob"]')?.getBoundingClientRect();
     const overDuality = Boolean(blobRect && blobRect.bottom > -80 && blobRect.top < viewportH + 80);
+    // The Duality blob is the only 3D object meant to occupy this section; hero
+    // letters would read as stray glyphs around it while it is in view.
+    updatePlayground(dt, lastFrameSeconds, inPile, overDuality);
     const bands = [
       manifesto && { start: manifesto.top, end: manifesto.bottom },
       services && statement && { start: services.top, end: statement.bottom },
@@ -1048,7 +1243,6 @@ export function createOopsStage(
     // Update Duality 3D Morphing Blob
     dualityGroup.visible = overDuality;
     if (overDuality && blobRect) {
-      smoothedChaos += (dualityProgress - smoothedChaos) * 0.14;
       const cx = blobRect.left + blobRect.width / 2;
       const cy = blobRect.top + blobRect.height / 2;
       const wx = (cx / viewportW - 0.5) * (2 * halfW);
@@ -1056,13 +1250,18 @@ export function createOopsStage(
       const blobRadiusWorld = (Math.min(blobRect.width, blobRect.height) * worldPerPx) * 0.36;
       dualityGroup.position.set(wx, wy, 0.2);
       dualityGroup.scale.setScalar(Math.max(0.4, blobRadiusWorld));
-      updateDualityBlob(elapsed, smoothedChaos);
+      updateDualityBlob(elapsed, dualityProgress);
     }
 
+    const dive = shell?.dataset.divePhase ? getComputedStyle(canvas) : null;
+    const diveOffset = Number(dive?.getPropertyValue('--dive-offset')) || 0;
+    const diveSpeed = Number(dive?.getPropertyValue('--dive-speed')) || 0;
     flash *= Math.exp(-dt * 5);
     camera.position.x = Math.sin(elapsed * 80) * flash * 0.13;
-    camera.position.y = 0.55 + Math.cos(elapsed * 97) * flash * 0.095;
-    const targetEnergy = Math.min(1, Math.abs(scrollVelocity) / 3200 + (overDuality ? smoothedChaos * 0.17 : 0));
+    camera.position.y = 0.55 + diveOffset + Math.cos(elapsed * 97) * flash * 0.095;
+    if (dive) reelScreens?.hide();
+    else reelScreens?.update(camera, dt, scrollVelocity, pointerInWindow ? pointerMoveX : -1, pointerMoveY);
+    const targetEnergy = Math.min(1, Math.abs(scrollVelocity) / 3200 + (overDuality ? dualityProgress * 0.17 : 0));
     effectEnergy += (targetEnergy - effectEnergy) * (1 - Math.exp(-dt * 7));
 
     frameCost += ((lastFrameSeconds || 1 / 60) - frameCost) * 0.018;
@@ -1072,7 +1271,8 @@ export function createOopsStage(
       renderer.setSize(viewportW, viewportH, false);
       resizePostLayer();
     }
-    if (effectEnergy > 0.04 || flash > 0.02) {
+    if (effectEnergy > 0.04 || flash > 0.02 || diveSpeed > 0) {
+      postMaterial.uniforms.diveSpeed.value = diveSpeed;
       postMaterial.uniforms.energy.value = effectEnergy;
       postMaterial.uniforms.flash.value = flash;
       postMaterial.uniforms.elapsed.value = elapsed;
@@ -1092,29 +1292,50 @@ export function createOopsStage(
     delete document.documentElement.dataset.stageCursor;
   }
 
-  function removePieces() {
-    for (const piece of droppedPieces.splice(0)) {
-      piece.mesh.removeFromParent();
-      piece.mesh.material.dispose();
-    }
+  function fadePiece(piece: DroppedPiece) {
+    if (piece.fade !== undefined) return;
+    if (grabbedBody === piece) releasePointer();
+    if (piece.rigid) physics?.remove(piece.rigid);
+    piece.rigid = undefined;
+    piece.fade = 1;
   }
 
-  function startHeroIntro(hold: number) {
+  function removePiece(piece: DroppedPiece) {
+    if (grabbedBody === piece) releasePointer();
+    if (piece.rigid) physics?.remove(piece.rigid);
+    piece.mesh.removeFromParent();
+    piece.mesh.material.dispose();
+  }
+
+  function removePieces() {
+    pendingPieces.length = 0;
+    for (const piece of droppedPieces.splice(0)) removePiece(piece);
+  }
+
+  function resetLetter(letter: Letter) {
+    letter.released = false;
+    if (!letter.rigid || !physics) return;
+    physics.teleport(letter.rigid, letter.mesh.position, letter.mesh.quaternion);
+    letter.rigid.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    letter.rigid.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  function startHeroIntro(hold: number, quick = false) {
     zone = 'hero';
     releasePointer();
     removePieces();
     heroIntroStart = elapsed;
-    for (const [index, body] of letters.entries()) {
-      body.mesh.visible = false;
-      body.mesh.position.set(
-        body.heroHome.x,
-        halfH + body.halfHeight + 0.52 + index * 0.66,
-        body.heroHome.z,
+    quickIntro = quick;
+    for (const [index, letter] of letters.entries()) {
+      letter.mesh.visible = quick;
+      const height = letter.mesh.geometry.boundingBox!.max.y;
+      letter.mesh.position.set(
+        letter.heroHome.x,
+        quick ? letter.heroHome.y + 0.42 + index * 0.13 : halfH + height + 0.52 + index * 0.66,
+        letter.heroHome.z,
       );
-      body.mesh.rotation.set(body.heroRot.x - 0.2, body.heroRot.y + (index % 2 ? 0.22 : -0.22), body.heroRot.z);
-      body.velocity.set(0, -1.8, 0);
-      body.spin.set(0, 0, 0);
-      body.loose = false;
+      letter.mesh.rotation.set(letter.heroRot.x - 0.2, letter.heroRot.y + (index % 2 ? 0.22 : -0.22), letter.heroRot.z);
+      resetLetter(letter);
     }
     heroHoldUntil = elapsed + hold;
   }
@@ -1122,11 +1343,16 @@ export function createOopsStage(
   const onContextLost = (event: Event) => {
     event.preventDefault();
     contextAvailable = false;
+    reelScreens?.hide();
+    releasePointer();
     cancelAnimationFrame(rafId);
     callbacks.onLost();
   };
 
   const clearPointer = () => { pointerInWindow = false; };
+  const preventGrabScroll = (event: TouchEvent) => {
+    if (grabbedBody && event.cancelable) event.preventDefault();
+  };
   const onContextRestored = () => {
     if (disposed || contextAvailable) return;
     contextAvailable = true;
@@ -1142,6 +1368,8 @@ export function createOopsStage(
   window.addEventListener('pointermove', onPointerMove, { passive: false });
   window.addEventListener('pointerup', onPointerUp, { passive: true });
   window.addEventListener('pointercancel', onPointerUp, { passive: true });
+  window.addEventListener('touchstart', preventGrabScroll, { passive: false });
+  window.addEventListener('touchmove', preventGrabScroll, { passive: false });
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
@@ -1151,11 +1379,10 @@ export function createOopsStage(
 
   return {
     addAccidentPiece() {
-      const offsetY = playgroundGroup.position.y;
-      spawnPiece((Math.random() - 0.5) * halfW * 1.3, offsetY + halfH * 0.55, offsetY);
+      spawnPiece((Math.random() - 0.5) * halfW * 1.3, halfH * 0.55);
     },
-    playHeroIntro() {
-      startHeroIntro(3.08);
+    playHeroIntro(quick = false) {
+      startHeroIntro(3.08, quick);
     },
     celebrate() {
       flash = 1;
@@ -1164,13 +1391,14 @@ export function createOopsStage(
       callbacks.onAccident();
     },
     tidyUp() {
-      for (const piece of droppedPieces) piece.fade ??= 1;
+      pendingPieces.length = 0;
+      for (const piece of droppedPieces) fadePiece(piece);
       if (zone !== 'hero') return;
+      releasePointer();
       heroHoldUntil = elapsed + 1.8;
-      for (const body of letters) {
-        body.loose = false;
-        body.velocity.set(0, 0, 0);
-        body.spin.set(0, 0, 0);
+      for (const letter of letters) {
+        letter.released = false;
+        letter.rigid?.body.wakeUp();
       }
     },
     setGravity(enabled: boolean) {
@@ -1180,10 +1408,11 @@ export function createOopsStage(
       if (enabled) {
         heroHoldUntil = Math.min(heroHoldUntil, elapsed + 0.25);
       } else {
-        for (const body of letters) body.loose = false;
+        for (const letter of letters) letter.released = false;
         for (const piece of droppedPieces) {
-          piece.velocity.y += 0.8 + Math.random() * 0.55;
-          piece.velocity.x += (Math.random() - 0.5) * 0.6;
+          const rigid = piece.rigid?.body;
+          if (!rigid) continue;
+          rigid.applyImpulse({ x: (Math.random() - 0.5) * 0.6 * rigid.mass(), y: rigid.mass(), z: 0 }, true);
         }
       }
     },
@@ -1192,25 +1421,53 @@ export function createOopsStage(
     },
     dispose() {
       disposed = true;
+      reelScreens?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('touchstart', preventGrabScroll);
+      window.removeEventListener('touchmove', preventGrabScroll);
       document.removeEventListener('mouseleave', clearPointer);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       delete document.documentElement.dataset.stageCursor;
       delete document.documentElement.dataset.stageGrabbing;
 
+      removePieces();
+      physics?.dispose();
+      physics = undefined;
       scene.traverse((obj) => {
         if (obj instanceof Mesh) {
-          if (!sharedGeometries.includes(obj.geometry)) obj.geometry.dispose();
-          obj.material.dispose();
+          if (
+            obj.geometry !== floorGeometry
+            && obj.geometry !== lipGeometry
+            && obj.geometry !== skirtGeometry
+            && obj.geometry !== seamGeometry
+            && !sharedGeometries.includes(obj.geometry)
+          ) obj.geometry.dispose();
+          if (
+            obj.material !== floorMaterial
+            && obj.material !== pileFloorMaterial
+            && obj.material !== floorShadowMaterial
+            && obj.material !== lipMaterial
+            && obj.material !== skirtMaterial
+            && obj.material !== seamMaterial
+          ) obj.material.dispose();
         }
       });
-      removePieces();
+      floorGeometry.dispose();
+      lipGeometry.dispose();
+      skirtGeometry.dispose();
+      seamGeometry.dispose();
+      floorMaterial.dispose();
+      pileFloorMaterial.dispose();
+      floorShadowMaterial.dispose();
+      lipMaterial.dispose();
+      skirtMaterial.dispose();
+      seamMaterial.dispose();
       for (const geo of sharedGeometries) geo.dispose();
       keyLight.shadow.dispose();
       postMaterial.dispose();

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
 import { CRAFT_PROJECTS } from '../data/projects';
 import type { CraftProject, CraftScreenshot, MobileCraftProject } from '../types/space';
@@ -7,8 +7,10 @@ import { WorkCover } from './WorkCover';
 import { WorkCollection } from './WorkCollection';
 import type { StudioMode } from './StudioHome';
 import { StageLoading, WebProjectStage } from './WebProjectStage';
+import './workShowcase.css';
 
 const CraftDemo = lazy(() => import('./CraftDemos'));
+const desktopReel = window.matchMedia('(min-width: 821px) and (hover: hover) and (pointer: fine)');
 
 type Preview =
   | { project: CraftProject; mode: 'experience' | 'browser' | 'local' | 'details' }
@@ -228,6 +230,40 @@ function CraftPreviewModal({
   );
 }
 
+export function useCraftPreview({
+  reduceMotion,
+  requestedProjectId,
+  onClearRequestedProject,
+}: {
+  reduceMotion: boolean;
+  requestedProjectId?: string | null;
+  onClearRequestedProject?: () => void;
+}) {
+  const [preview, setPreview] = useState<Preview>();
+
+  const openProject = useCallback((project: CraftProject) => {
+    setPreview({ project, mode: 'details' });
+  }, []);
+
+  useEffect(() => {
+    if (!requestedProjectId) return;
+    const found = CRAFT_PROJECTS.find((project) => project.id === requestedProjectId);
+    if (found) openProject(found);
+    onClearRequestedProject?.();
+  }, [requestedProjectId, onClearRequestedProject, openProject]);
+
+  const projectDialog = preview && (
+    <CraftPreviewModal
+      preview={preview}
+      reduceMotion={reduceMotion}
+      onClose={() => setPreview(undefined)}
+      onPreview={setPreview}
+    />
+  );
+
+  return { openProject, projectDialog };
+}
+
 export function CraftView({
   mode,
   reduceMotion,
@@ -241,118 +277,72 @@ export function CraftView({
   requestedProjectId?: string | null;
   onClearRequestedProject?: () => void;
 }) {
-  const [preview, setPreview] = useState<Preview>();
-  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth > 820);
+  const { openProject, projectDialog } = useCraftPreview({ reduceMotion, requestedProjectId, onClearRequestedProject });
+  const [isDesktop, setIsDesktop] = useState(() => desktopReel.matches);
   const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!requestedProjectId) return;
-    const found = CRAFT_PROJECTS.find((p) => p.id === requestedProjectId);
-    if (found) {
-      setPreview({ project: found, mode: 'details' });
-    }
-    onClearRequestedProject?.();
-  }, [requestedProjectId, onClearRequestedProject]);
-
-  useEffect(() => {
-    const onResize = () => setIsDesktop(window.innerWidth > 820);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    const onChange = () => setIsDesktop(desktopReel.matches);
+    desktopReel.addEventListener('change', onChange);
+    return () => desktopReel.removeEventListener('change', onChange);
   }, []);
 
-  const horizontalSticky = !standalone && mode === 'play' && !reduceMotion && isDesktop;
+  const horizontalSticky = !standalone && !reduceMotion && isDesktop;
+  const standaloneShowcase = mode === 'play' && !reduceMotion;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
     const track = trackRef.current;
     const bar = progressBarRef.current;
-    if (!horizontalSticky) {
-      if (track) {
-        track.style.transform = '';
-        track.style.setProperty('--reel-skew', '0deg');
-      }
-      if (bar) bar.style.transform = 'scaleX(0)';
-      return;
-    }
+    if (!horizontalSticky || !section || !track || !bar) return;
+    let maxShift = 0;
+    let progress = -1;
 
-    if (!track) return;
-    let raf = 0;
-    let lastShift: number | undefined;
-    let lastTime = 0;
-    let smoothSkew = 0;
-    const frames = [...track.querySelectorAll<HTMLElement>('.reel__frame')];
-
-    const updateReel = (now: number) => {
-      raf = 0;
-      const section = sectionRef.current;
-      const trackEl = trackRef.current;
-      const barEl = progressBarRef.current;
-      if (!section || !trackEl) return;
-
-      const viewport = document.documentElement.clientWidth;
-      const inset = trackEl.offsetLeft;
-      const maxShift = Math.max(0, trackEl.scrollWidth + inset * 2 - viewport);
-      const distance = Math.max(1, maxShift);
-      const previous = section.style.getPropertyValue('--reel-distance');
-      if (previous !== `${distance}px`) section.style.setProperty('--reel-distance', `${distance}px`);
-      const rect = section.getBoundingClientRect();
-      const p = Math.max(0, Math.min(1, -rect.top / distance));
-      const shiftX = -p * maxShift;
-      const dt = Math.max(12, now - (lastTime || now));
-      const speed = lastShift === undefined ? 0 : (shiftX - lastShift) / dt;
-      lastShift = shiftX;
-      lastTime = now;
-      const targetSkew = Math.max(-5.2, Math.min(5.2, speed * 2.1));
-      smoothSkew += (targetSkew - smoothSkew) * (1 - Math.exp(-dt / 72));
-
-      trackEl.style.transform = `translate3d(${shiftX.toFixed(2)}px, 0, 0)`;
-      trackEl.style.setProperty('--reel-skew', `${smoothSkew.toFixed(2)}deg`);
-      trackEl.style.setProperty('--reel-fringe', String(Math.min(1, Math.abs(smoothSkew) / 3.8)));
-      if (barEl) barEl.style.transform = `scaleX(${p.toFixed(4)})`;
-
-      for (const frame of frames) {
-        const item = frame.closest<HTMLElement>('.reel__item');
-        if (!item) continue;
-        const center = item.offsetLeft + item.offsetWidth / 2 + inset + shiftX;
-        const offset = Math.max(-1, Math.min(1, (center - viewport / 2) / (viewport * 0.7)));
-        frame.style.setProperty('--edge-y', `${-offset * 24}deg`);
-        frame.style.setProperty('--reel-depth', `${-Math.abs(offset) * 70}px`);
-        frame.style.setProperty('--reel-dim', String(Math.abs(offset) * 0.32));
-      }
-      if (Math.abs(smoothSkew) > 0.05) raf = requestAnimationFrame(updateReel);
+    const update = () => {
+      const next = Math.max(0, Math.min(1, -section.getBoundingClientRect().top / Math.max(1, maxShift)));
+      if (next === progress) return;
+      progress = next;
+      track.style.transform = `translate3d(${-progress * maxShift}px, 0, 0)`;
+      bar.style.transform = `scaleX(${progress})`;
     };
 
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(updateReel);
+    const measure = () => {
+      maxShift = Math.max(0, track.offsetWidth - section.clientWidth);
+      section.style.setProperty('--reel-distance', `${maxShift}px`);
+      progress = -1;
+      update();
     };
 
-    updateReel(performance.now());
-    const layoutObserver = new ResizeObserver(schedule);
+    measure();
+    const layoutObserver = new ResizeObserver(measure);
     layoutObserver.observe(track);
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', measure);
     return () => {
-      cancelAnimationFrame(raf);
       layoutObserver.disconnect();
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', measure);
+      section.style.removeProperty('--reel-distance');
+      track.style.removeProperty('transform');
+      bar.style.removeProperty('transform');
     };
   }, [horizontalSticky]);
 
   if (standalone) {
     return (
-      <section id="work" className={`studio-interior studio-work ${mode === 'play' ? 'tone-ink' : 'tone-paper'}`}
+      <section id="work" className={`studio-interior studio-work ${standaloneShowcase ? 'studio-work--showcase' : ''} ${mode === 'play' ? 'tone-ink' : 'tone-paper'}`}
         data-tone={mode === 'play' ? 'ink' : 'paper'} aria-labelledby="work-title">
-        <header className="studio-interior__intro" data-reveal="">
-          <p className="label">Continuing Studio</p>
-          <h1 id="work-title">独立作品</h1>
-          <p>六个从日常问题长出来的工具、应用和实验。</p>
-        </header>
-        <WorkCollection mode={mode} reducedMotion={reduceMotion} onOpen={(project) => setPreview({ project, mode: 'details' })} />
-        {preview && (
-          <CraftPreviewModal preview={preview} reduceMotion={reduceMotion} onClose={() => setPreview(undefined)} onPreview={setPreview} />
+        {!standaloneShowcase && (
+          <header className="studio-interior__intro" data-reveal="">
+            <p className="label">Continuing Studio</p>
+            <h1 id="work-title">独立作品</h1>
+            <p>六个从日常问题长出来的工具、应用和实验。</p>
+          </header>
         )}
+        <WorkCollection mode={mode} reducedMotion={reduceMotion} onOpen={openProject} />
+        {projectDialog}
       </section>
     );
   }
@@ -361,20 +351,10 @@ export function CraftView({
     <section
       id="work"
       ref={sectionRef}
-      className={`reel ${horizontalSticky ? 'reel--sticky tone-ink' : 'reel--grid'} ${mode === 'quiet' ? 'tone-paper' : 'tone-ink'}`}
-      data-tone={mode === 'quiet' ? 'paper' : 'ink'}
+      className={`reel ${horizontalSticky ? 'reel--sticky' : 'reel--grid'} tone-ink`}
+      data-tone="ink"
       aria-labelledby="work-title"
     >
-      {horizontalSticky && (
-        <svg className="reel__svg-defs" aria-hidden="true" width="0" height="0">
-          <defs>
-            <filter id="oops-card-wave" x="-5%" y="-5%" width="110%" height="110%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="2" seed="7" result="noise" />
-              <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
-            </filter>
-          </defs>
-        </svg>
-      )}
       <div className="reel__sticky">
         <header className="reel__head">
           <p className="label">(03) Selected work · 代表作品</p>
@@ -386,8 +366,20 @@ export function CraftView({
         <div
           className="reel__track"
           ref={trackRef}
-          style={{ '--reel-skew': '0deg' } as CSSProperties}
           aria-label="代表作品列表"
+          onFocus={(event) => {
+            if (!horizontalSticky || !event.target.matches(':focus-visible')) return;
+            const section = sectionRef.current;
+            const item = event.target.closest<HTMLElement>('.reel__item');
+            if (!section || !item) return;
+            const viewport = section.clientWidth;
+            const bounds = event.target.getBoundingClientRect();
+            if (bounds.left >= 0 && bounds.right <= viewport) return;
+            const range = Number.parseFloat(section.style.getPropertyValue('--reel-distance')) || 0;
+            const offset = item.offsetLeft + item.offsetWidth / 2 - viewport / 2;
+            const start = window.scrollY + section.getBoundingClientRect().top;
+            window.scrollTo({ top: start + Math.max(0, Math.min(range, offset)), behavior: 'instant' });
+          }}
         >
           {CRAFT_PROJECTS.map((project, index) => (
             <article
@@ -400,42 +392,15 @@ export function CraftView({
                 className="reel__frame"
                 type="button"
                 data-cursor="体验"
+                data-screen={horizontalSticky ? project.coverTexture : undefined}
                 aria-haspopup="dialog"
                 aria-label={`查看 ${project.title} 作品详情与演示`}
-                onFocus={(event) => {
-                  if (!horizontalSticky || !event.currentTarget.matches(':focus-visible')) return;
-                  const frame = event.currentTarget;
-                  const bounds = frame.getBoundingClientRect();
-                  const track = trackRef.current;
-                  const section = sectionRef.current;
-                  if (!track || !section || (bounds.left >= 0 && bounds.right <= window.innerWidth)) return;
-                  const item = frame.closest<HTMLElement>('.reel__item');
-                  const range = Number.parseFloat(section.style.getPropertyValue('--reel-distance')) || 0;
-                  if (!item || range <= 0) return;
-                  const centerOffset = track.offsetLeft + item.offsetLeft + item.offsetWidth / 2 - window.innerWidth / 2;
-                  const scrollTop = window.scrollY + section.getBoundingClientRect().top;
-                  window.scrollTo({ top: scrollTop + Math.max(0, Math.min(range, centerOffset)), behavior: 'instant' });
-                }}
-                onPointerMove={(event) => {
-                  if (!horizontalSticky || event.pointerType === 'touch') return;
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const x = (event.clientX - rect.left) / rect.width;
-                  const y = (event.clientY - rect.top) / rect.height;
-                  event.currentTarget.style.setProperty('--tilt-x', `${(0.5 - y) * 11}deg`);
-                  event.currentTarget.style.setProperty('--tilt-y', `${(x - 0.5) * 13}deg`);
-                  event.currentTarget.style.setProperty('--light-x', `${x * 100}%`);
-                  event.currentTarget.style.setProperty('--light-y', `${y * 100}%`);
-                }}
-                onPointerLeave={(event) => {
-                  event.currentTarget.style.removeProperty('--tilt-x');
-                  event.currentTarget.style.removeProperty('--tilt-y');
-                }}
-                onClick={() => setPreview({ project, mode: 'details' })}
+                onClick={() => openProject(project)}
               >
                 <div className="reel__cover-inner">
                   <WorkCover project={project} />
                 </div>
-                <span className="reel__badge">{project.experienceLabel} →</span>
+                <span className="reel__badge">{project.experienceLabel} <span className="reel__badge-arrow">→</span></span>
               </button>
               <div className="reel__info">
                 <span className="reel__num">{String(index + 1).padStart(2, '0')}</span>
@@ -449,7 +414,7 @@ export function CraftView({
           ))}
 
           <article className="reel__item reel__item--more">
-            <a className="reel__more" href="#notes" data-cursor="阅读">
+            <a className="reel__more" href="?view=notes" data-cursor="阅读">
               <span className="label">There&apos;s more · 不止于成品</span>
               <span className="reel__more-title">
                 全部工程手记 <i>→</i>
@@ -459,18 +424,11 @@ export function CraftView({
         </div>
 
         <div className="reel__progress" aria-hidden="true">
-          <i ref={progressBarRef} style={{ transform: 'scaleX(0)' }} />
+          <i ref={progressBarRef} />
         </div>
       </div>
 
-      {preview && (
-        <CraftPreviewModal
-          preview={preview}
-          reduceMotion={reduceMotion}
-          onClose={() => setPreview(undefined)}
-          onPreview={setPreview}
-        />
-      )}
+      {projectDialog}
     </section>
   );
 }

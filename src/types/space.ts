@@ -67,6 +67,7 @@ interface CraftProjectInfo {
   title: string;
   subtitle: string;
   domain: string;
+  coverTexture: string;
   description: string;
   highlights: string[];
   techStack: string[];

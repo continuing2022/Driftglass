@@ -54,9 +54,13 @@
   font-size: 0.84rem;
   font-weight: 650;
   white-space: nowrap;
+  transition: background .3s, color .3s, border-color .3s, transform .5s var(--ease);
 }
 .note-tool-close { padding: 0; border-color: var(--ink); }
 .note-tool-btn:hover:not(:disabled), .web-stage-tools button:hover:not(:disabled), .web-stage-tools a:hover { background: var(--ink); color: var(--white); }
+:is(.note-tool-btn, .web-stage-tools button, .web-stage-tools a):hover:not(:disabled) {
+  transform: translateY(-2px) rotate(calc(var(--chaos) * -3deg));
+}
 .note-tool-danger:hover:not(:disabled) { background: var(--accent-text); border-color: var(--accent-text); }
 .note-dialog-body { padding: clamp(1rem, 4vw, 3rem); }
 .notes-admin-body > p, .note-write-feedback { margin-bottom: 1rem; line-height: 1.6; }
@@ -69,6 +73,8 @@
   width: 100%; min-width: 0; color: var(--ink); background: #fffefa;
   border: 1px solid var(--rule); border-radius: 0.35rem; padding: 0.66rem 0.75rem;
 }
+.note-field input, .note-field textarea, .demo-field textarea { transition: border-color .3s; }
+.note-field input:focus, .note-field textarea:focus, .demo-field textarea:focus { border-color: var(--ink); }
 .note-field textarea, .demo-field textarea { resize: vertical; min-height: 5.5rem; line-height: 1.55; }
 .note-field select { appearance: none; padding-right: 2rem; background: linear-gradient(45deg, transparent 50%, #68625a 50%) right 1.08rem center / 0.34rem 0.34rem no-repeat, linear-gradient(135deg, #68625a 50%, transparent 50%) right 0.75rem center / 0.34rem 0.34rem no-repeat, #fffefa; }
 .note-form-actions, .notes-admin-actions, .project-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }

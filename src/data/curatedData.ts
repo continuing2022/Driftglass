@@ -5,35 +5,42 @@ import type {
 
 export const CATEGORY_META: Record<
   CardCategory,
-  { label: string; shortLabel: string }
+  { label: string; shortLabel: string; accent: string }
 > = {
   agent: {
     label: 'AI Agent & RAG',
     shortLabel: 'Agent',
+    accent: '#355b96',
   },
   frontend: {
     label: '前端内核与渲染',
     shortLabel: '前端',
+    accent: '#375e58',
   },
   engineering: {
     label: '实战排障与工程化',
     shortLabel: '实战',
+    accent: '#a74628',
   },
   architecture: {
     label: '架构与造物切片',
     shortLabel: '造物',
+    accent: '#95533d',
   },
   question: {
     label: '待解之问',
     shortLabel: '问题',
+    accent: '#7a4e89',
   },
   inspiration: {
     label: '个人灵感与随想',
     shortLabel: '灵感',
+    accent: '#806015',
   },
   life: {
     label: '足迹与运动脉冲',
     shortLabel: '生活',
+    accent: '#45653c',
   },
 };
 

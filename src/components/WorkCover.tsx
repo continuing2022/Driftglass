@@ -1,7 +1,7 @@
 import foodPhoto from '../assets/resource/foodnote-sample.jpg';
 import type { CraftProject } from '../types/space';
 
-export function WorkCover({ project }: { project: CraftProject }) {
+export function WorkCover({ project, loading = 'lazy' }: { project: CraftProject; loading?: 'eager' | 'lazy' }) {
   if (project.type === 'mobile') {
     const food = project.id === 'foodnote';
     const left = project.screenshots[food ? 1 : 3];
@@ -10,10 +10,10 @@ export function WorkCover({ project }: { project: CraftProject }) {
     return (
       <div className="work-cover" data-cover={project.id} aria-hidden="true">
         <span className="cover-accent">{food ? '食光' : 'Dailo'}</span>
-        {food && <img className="cover-meal" src={foodPhoto} alt="" loading="lazy" />}
+        {food && <img className="cover-meal" src={foodPhoto} alt="" loading={loading} />}
         {[left, right, center].map((shot, index) => 'src' in shot && (
           <div className="cover-device" data-device={['left', 'right', 'center'][index]} key={shot.title}>
-            <img src={shot.src} alt="" loading="lazy" decoding="async" />
+            <img src={shot.src} alt="" loading={loading} decoding="async" />
           </div>
         ))}
       </div>
@@ -23,7 +23,7 @@ export function WorkCover({ project }: { project: CraftProject }) {
   if (project.coverImage) {
     return (
       <div className="work-cover" data-cover={project.id} aria-hidden="true">
-        <img className="cover-full" src={project.coverImage.src} alt="" loading="lazy" decoding="async" />
+        <img className="cover-full" src={project.coverImage.src} alt="" loading={loading} decoding="async" />
       </div>
     );
   }

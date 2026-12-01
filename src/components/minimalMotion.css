@@ -1,0 +1,174 @@
+.studio-shell[data-mode="quiet"] .btn {
+  transition: background .25s, color .25s, border-color .25s, box-shadow .3s, transform .3s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] .btn:hover {
+  transform: none;
+}
+
+.studio-shell[data-mode="quiet"] .btn:active {
+  transform: scale(.98);
+}
+
+.studio-shell[data-mode="quiet"] :is(.btn i, .pill > svg) {
+  transition: transform .35s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] :is(.btn:hover i, .pill:hover:not(:disabled) > svg) {
+  transform: translate(3px);
+}
+
+.studio-shell[data-mode="quiet"] :is(.pill, .round-button, .icon-button):hover:not(:disabled),
+.studio-shell[data-mode="quiet"] :is(.note-tool-btn, .web-stage-tools button, .web-stage-tools a):hover:not(:disabled) {
+  transform: none;
+}
+
+.studio-shell[data-mode="quiet"] .pill {
+  transition: border-color .25s, box-shadow .3s;
+}
+
+.studio-shell[data-mode="quiet"] .nav {
+  --bg: var(--paper);
+  --fg: var(--ink);
+  background: var(--bg);
+}
+
+.studio-shell[data-mode="quiet"] .nav__logo span {
+  color: var(--red);
+}
+
+.studio-shell[data-mode="quiet"] .nav__logo:hover span {
+  transform: rotate(18deg);
+}
+
+.studio-shell[data-mode="quiet"] .nav__links a {
+  color: var(--muted);
+  transition: color .2s;
+}
+
+.studio-shell[data-mode="quiet"] .nav__links a:is(:hover, [aria-current="page"]) {
+  color: var(--ink);
+}
+
+.studio-shell[data-mode="quiet"] .nav__links a:after {
+  transform: none;
+  transition: none;
+  opacity: 0;
+}
+
+.studio-shell[data-mode="quiet"] .nav__links a[aria-current="page"]:after {
+  opacity: 1;
+}
+
+.studio-shell[data-mode="quiet"] .nav__menu span {
+  transition: transform .4s var(--ease);
+}
+
+.menu-open .studio-shell[data-mode="quiet"] .nav__menu span:first-child {
+  transform: translateY(3px) rotate(45deg);
+}
+
+.menu-open .studio-shell[data-mode="quiet"] .nav__menu span:last-child {
+  transform: translateY(-3px) rotate(-45deg);
+}
+
+.studio-shell[data-mode="quiet"] .menu {
+  visibility: hidden;
+  transition: clip-path .6s var(--ease), visibility 0s .6s;
+}
+
+.menu-open .studio-shell[data-mode="quiet"] .menu {
+  visibility: visible;
+  transition: clip-path .6s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] .mode button {
+  transition: color .25s;
+}
+
+.studio-shell[data-mode="quiet"] :is(.notes-views button, .quiet-particle-settings .chip) {
+  transition: background .25s, color .25s, box-shadow .25s;
+}
+
+.studio-shell[data-mode="quiet"] button.chip:hover {
+  transform: none;
+}
+
+.studio-shell[data-mode="quiet"] :is(.notes-filters, .work-filters) .chip {
+  transition: all .25s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] [data-reveal],
+.studio-shell[data-mode="quiet"] [data-intro] {
+  transform: none;
+  translate: none;
+  transition: none;
+}
+
+.studio-shell[data-mode="quiet"] :is([data-reveal].is-in, [data-intro-ready] [data-intro]) {
+  transform: none;
+  transition: opacity .9s var(--ease);
+  transition-delay: var(--d, 0s);
+}
+
+.studio-shell[data-mode="quiet"] [data-intro] { opacity: 0; --d: .08s; }
+.studio-shell[data-mode="quiet"] [data-intro-ready] [data-intro] { opacity: 1; }
+.studio-shell[data-mode="quiet"] .quiet-copy [data-intro]:nth-child(2) { --d: .15s; }
+.studio-shell[data-mode="quiet"] .quiet-copy [data-intro]:nth-child(3) { --d: .22s; }
+.studio-shell[data-mode="quiet"] .quiet-copy [data-intro]:nth-child(4) { --d: .29s; }
+.studio-shell[data-mode="quiet"] .quiet-figure[data-intro] { --d: .36s; }
+
+.studio-shell[data-mode="quiet"] .work-grid .reel__frame {
+  transition: transform .5s var(--ease), box-shadow .5s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] .work-grid article:hover .reel__frame {
+  box-shadow: 0 2px 6px #0e0e0e0d, 0 22px 44px -22px #0e0e0e47, 0 34px 70px -40px #0e0e0e38;
+}
+
+.studio-shell[data-mode="quiet"] .work-grid .reel__frame {
+  transform: perspective(1200px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+}
+
+.studio-shell[data-mode="quiet"] .work-grid .reel__frame::after {
+  transition: opacity .4s;
+}
+
+.studio-shell[data-mode="quiet"] .work-grid .reel__frame .work-cover img {
+  transform: scale(var(--cover-zoom, 1));
+  transition: transform .9s var(--ease);
+}
+
+.studio-shell[data-mode="quiet"] .work-grid .reel__frame .work-cover img.cover-meal {
+  transform: rotate(-10deg) scale(var(--cover-zoom, 1));
+}
+
+.studio-shell[data-mode="quiet"] .work-grid article:hover {
+  --cover-zoom: 1.035;
+}
+
+.studio-shell[data-mode="quiet"] :is(.note-field input, .note-field textarea, .demo-field textarea, .notes-search) {
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.studio-shell[data-mode="quiet"] .footer-settings button {
+  transition: background-color .2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-shell[data-mode="quiet"],
+  .studio-shell[data-mode="quiet"] *,
+  .studio-shell[data-mode="quiet"] *::before,
+  .studio-shell[data-mode="quiet"] *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .studio-shell[data-mode="quiet"] :is([data-reveal], [data-intro]) {
+    opacity: 1;
+    transform: none;
+    translate: none;
+    transition-delay: 0s;
+  }
+}
