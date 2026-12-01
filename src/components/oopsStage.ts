@@ -278,7 +278,7 @@ export function createOopsStage(
   Object.assign(keyLight.shadow.camera, { left: -16, right: 16, top: 12, bottom: -10, near: 0.4, far: 42 });
   keyLight.shadow.bias = -0.00035;
   keyLight.shadow.normalBias = 0.012;
-  keyLight.shadow.intensity = 0.9;
+  keyLight.shadow.intensity = 0.72;
   scene.add(keyLight);
 
   const rimLight = new PointLight('#9abaff', 28);
@@ -312,19 +312,17 @@ export function createOopsStage(
   scene.add(playgroundGroup);
 
   const floorGeometry = new BoxGeometry(1, FLOOR_THICKNESS, FLOOR_DEPTH);
-  const lipGeometry = new BoxGeometry(1, 0.018, 0.028);
-  const skirtGeometry = new BoxGeometry(1, 0.045, 0.02);
-  const seamGeometry = new BoxGeometry(0.016, 0.014, FLOOR_DEPTH * 0.96);
-  // Unlit, so the hero key and point lights cannot wash the stage back into the paper.
-  const floorMaterial = new MeshBasicMaterial({ color: '#d9d5cd' });
-  const pileFloorMaterial = new MeshBasicMaterial({ color: '#e43716' });
-  const floorShadowMaterial = new ShadowMaterial({ opacity: 0.32, color: '#141210' });
-  const lipMaterial = new MeshBasicMaterial({ color: '#f7f5f0' });
-  const skirtMaterial = new MeshBasicMaterial({ color: '#c4beb3' });
-  const seamMaterial = new MeshBasicMaterial({ color: '#b7b1a6' });
-  // Shift the slab toward the camera so its top reads as the ground under the letters,
-  // and the far lip stays on the contact line instead of rising up the back wall.
-  const FLOOR_Z = 3.55;
+  const lipGeometry = new BoxGeometry(1, 0.016, 0.02);
+  const seamGeometry = new BoxGeometry(0.012, 0.012, FLOOR_DEPTH);
+  // Unlit and excluded from tone mapping, so the floor stays a quiet step
+  // below the paper instead of being blown out or crushed by the hero lights.
+  const floorMaterial = new MeshBasicMaterial({ color: '#e0dbd2', toneMapped: false });
+  const pileFloorMaterial = new MeshBasicMaterial({ color: '#f04a28', toneMapped: false });
+  const floorShadowMaterial = new ShadowMaterial({ opacity: 0.22, color: '#1a1612' });
+  const lipMaterial = new MeshBasicMaterial({ color: '#f6f3ee', toneMapped: false });
+  const seamMaterial = new MeshBasicMaterial({ color: '#c9c3b8', toneMapped: false });
+  const floorBackZ = -0.42;
+  const heroFrontInset = 0.9;
 
   function createFloorSlab(material: MeshBasicMaterial, dressed: boolean) {
     const slab = new Mesh(floorGeometry, material);
@@ -336,11 +334,8 @@ export function createOopsStage(
     slab.add(shadow);
     if (dressed) {
       const lip = new Mesh(lipGeometry, lipMaterial);
-      lip.position.set(0, FLOOR_THICKNESS / 2 + 0.006, -FLOOR_DEPTH / 2 + 0.02);
+      lip.position.set(0, FLOOR_THICKNESS / 2 + 0.008, -FLOOR_DEPTH / 2 + 0.012);
       slab.add(lip);
-      const skirt = new Mesh(skirtGeometry, skirtMaterial);
-      skirt.position.set(0, -FLOOR_THICKNESS / 2 + 0.02, FLOOR_DEPTH / 2 - 0.008);
-      slab.add(skirt);
     }
     playgroundGroup.add(slab);
     return slab;
@@ -354,7 +349,6 @@ export function createOopsStage(
   const pileFloor = createFloorSlab(pileFloorMaterial, false);
   pileFloor.visible = false;
   const floorSeam = new Mesh(seamGeometry, seamMaterial);
-  floorSeam.position.z = FLOOR_Z;
   playgroundGroup.add(floorSeam);
 
   const font = new FontLoader().parse(typeface as FontData);
@@ -408,7 +402,6 @@ export function createOopsStage(
     const heroHome = new Vector3(
       cursorX + w / 2,
       h / 2 - 0.56 + Math.sin(i * 1.9) * 0.06,
-      Math.sin(i * 1.2) * 0.12,
     );
     const heroRot = new Vector3(
       0.06 + Math.sin(i * 1.4) * 0.08,
@@ -547,8 +540,11 @@ export function createOopsStage(
   let heroHoldUntil = Number.POSITIVE_INFINITY;
   let hingeAngle = 0;
   const pileTop = -1.25;
-  const doorGap = 0.02;
+  const doorGap = 0.018;
   let heroFloorTop = -0.32 * halfH;
+  let floorDepth = FLOOR_DEPTH;
+  let floorCenterZ = 2.4;
+  let heroFrontLimit = DEPTH_LIMIT;
   let slabWidth = 0;
   let physics: StagePhysics | undefined;
   let boundaries: RigidBody | undefined;
@@ -611,7 +607,7 @@ export function createOopsStage(
       slabPosition.set(-side * slabWidth / 2, -FLOOR_THICKNESS / 2, 0).applyQuaternion(slabRotation);
       slabPosition.x += side * (slabWidth + doorGap / 2);
       slabPosition.y += heroFloorTop;
-      slabPosition.z += FLOOR_Z;
+      slabPosition.z += floorCenterZ;
       if (advance && rigid) {
         rigid.body.setNextKinematicTranslation(slabPosition);
         rigid.body.setNextKinematicRotation(slabRotation);
@@ -624,14 +620,13 @@ export function createOopsStage(
 
   function rebuildSurfaces() {
     positionTrapdoors(false);
-    pileFloor.position.set(0, pileTop - FLOOR_THICKNESS / 2, FLOOR_Z);
-    floorSeam.position.set(0, heroFloorTop + 0.012, FLOOR_Z);
+    pileFloor.position.set(0, pileTop - FLOOR_THICKNESS / 2, floorCenterZ);
+    floorSeam.position.set(0, heroFloorTop + 0.014, floorCenterZ);
     if (!physics) return;
     const { rapier } = physics;
     if (fixedPile) physics.remove(fixedPile);
-    if (boundaries) physics.removeBoundary(boundaries);
 
-    const slabCollider = (width: number) => rapier.ColliderDesc.cuboid(width / 2, FLOOR_THICKNESS / 2, FLOOR_DEPTH / 2)
+    const slabCollider = (width: number) => rapier.ColliderDesc.cuboid(width / 2, FLOOR_THICKNESS / 2, floorDepth / 2)
       .setFriction(1.1).setRestitution(0.08).setContactSkin(0.003);
     for (const door of trapdoors) {
       if (door.rigid) physics.remove(door.rigid);
@@ -640,18 +635,33 @@ export function createOopsStage(
     }
 
     fixedPile = physics.add(pileFloor, rapier.RigidBodyDesc.fixed().setEnabled(zone === 'pile'), [slabCollider(slabWidth * 2)]);
+    rebuildBoundaries();
+  }
+
+  function activeFrontLimit() {
+    return zone === 'pile' ? DEPTH_LIMIT : heroFrontLimit;
+  }
+
+  function rebuildBoundaries() {
+    if (!physics) return;
+    if (boundaries) physics.removeBoundary(boundaries);
+    const { rapier } = physics;
     const top = halfH * 2 + 8;
     const bottom = -Math.max(halfH * 4, 15);
     const wallHeight = (top - bottom) / 2;
     const wallY = (top + bottom) / 2;
+    const backLimit = -DEPTH_LIMIT;
+    const frontLimit = activeFrontLimit();
+    const wallHalfDepth = (frontLimit - backLimit) / 2 + 0.8;
+    const wallCenterZ = (frontLimit + backLimit) / 2;
     const wall = (w: number, h: number, d: number, x: number, y: number, z: number) =>
       rapier.ColliderDesc.cuboid(w, h, d).setTranslation(x, y, z).setFriction(0.42).setRestitution(0.1);
     boundaries = physics.addBoundary([
-      wall(0.4, wallHeight, DEPTH_LIMIT + 0.8, -halfW - 0.4, wallY, 0),
-      wall(0.4, wallHeight, DEPTH_LIMIT + 0.8, halfW + 0.4, wallY, 0),
-      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, -DEPTH_LIMIT - 0.4),
-      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, DEPTH_LIMIT + 0.4),
-      wall(halfW + 0.8, 0.4, DEPTH_LIMIT + 0.8, 0, top + 0.4, 0),
+      wall(0.4, wallHeight, wallHalfDepth, -halfW - 0.4, wallY, wallCenterZ),
+      wall(0.4, wallHeight, wallHalfDepth, halfW + 0.4, wallY, wallCenterZ),
+      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, backLimit - 0.4),
+      wall(halfW + 0.8, wallHeight, 0.4, 0, wallY, frontLimit + 0.4),
+      wall(halfW + 0.8, 0.4, wallHalfDepth, 0, top + 0.4, wallCenterZ),
     ]);
   }
 
@@ -665,27 +675,47 @@ export function createOopsStage(
     worldPerPx = (2 * halfH) / viewportH;
     const oldFloorTop = heroFloorTop;
     heroFloorTop = -0.32 * halfH;
+    const pitch = 11 * Math.PI / 180;
+    const band = 0.32 * halfH;
+    const forward = Math.max(1.15, (band - FLOOR_THICKNESS * Math.cos(pitch)) / Math.sin(pitch));
+    floorDepth = forward - floorBackZ;
+    floorCenterZ = (forward + floorBackZ) / 2;
+    heroFrontLimit = forward + 0.025;
+    const zScale = floorDepth / FLOOR_DEPTH;
     slabWidth = halfW + 0.4;
-    for (const { slab } of trapdoors) slab.scale.x = slabWidth;
-    pileFloor.scale.x = slabWidth * 2;
+    for (const { slab } of trapdoors) slab.scale.set(slabWidth, 1, zScale);
+    pileFloor.scale.set(slabWidth * 2, 1, zScale);
+    floorSeam.scale.z = zScale;
 
-    if (physics) {
-      for (const { mesh, rigid } of [...letters, ...droppedPieces]) {
-        if (!rigid) continue;
-        mesh.geometry.computeBoundingBox();
-        resizeMatrix.compose(rigid.position, rigid.rotation, unitScale);
-        resizeBox.copy(mesh.geometry.boundingBox!).applyMatrix4(resizeMatrix);
-        const correctionX = Math.max(0, -halfW + 0.02 - resizeBox.min.x)
-          - Math.max(0, resizeBox.max.x - halfW + 0.02);
-        const correctionY = zone === 'hero' && hingeAngle < 0.1 && heroFloorTop !== oldFloorTop
-          ? Math.max(0, heroFloorTop + 0.008 - resizeBox.min.y)
-          : 0;
-        if (correctionX || correctionY) {
-          drivePosition.copy(rigid.position);
-          drivePosition.x += correctionX;
-          drivePosition.y += correctionY;
-          physics.teleport(rigid, drivePosition, rigid.rotation);
+    for (const [index, item] of [...letters, ...droppedPieces].entries()) {
+      const { mesh, rigid } = item;
+      let correctionZ = 0;
+      if ('heroHome' in item) {
+        // Leave room for the glyphs to tip while keeping their contact near the front edge.
+        const homeZ = forward - heroFrontInset + Math.sin(index * 1.2) * 0.12;
+        if (!item.released && item !== grabbedBody && needsHover(item, index)) {
+          correctionZ = homeZ - item.heroHome.z;
         }
+        item.heroHome.z = homeZ;
+      }
+      if (!physics || !rigid) {
+        mesh.position.z += correctionZ;
+        continue;
+      }
+      mesh.geometry.computeBoundingBox();
+      resizeMatrix.compose(rigid.position, rigid.rotation, unitScale);
+      resizeBox.copy(mesh.geometry.boundingBox!).applyMatrix4(resizeMatrix);
+      const correctionX = Math.max(0, -halfW + 0.02 - resizeBox.min.x)
+        - Math.max(0, resizeBox.max.x - halfW + 0.02);
+      const correctionY = zone === 'hero' && hingeAngle < 0.1 && heroFloorTop !== oldFloorTop
+        ? Math.max(0, heroFloorTop + 0.008 - resizeBox.min.y)
+        : 0;
+      if (correctionX || correctionY || correctionZ) {
+        drivePosition.copy(rigid.position);
+        drivePosition.x += correctionX;
+        drivePosition.y += correctionY;
+        drivePosition.z += correctionZ;
+        physics.teleport(rigid, drivePosition, rigid.rotation);
       }
     }
     rebuildSurfaces();
@@ -814,7 +844,7 @@ export function createOopsStage(
       document.documentElement.dataset.stageGrabbing = '1';
       document.documentElement.dataset.stageCursor = '拖拽';
       grabLocal.copy(hit.item.mesh.worldToLocal(hit.point.clone()));
-      dragPlane.setComponents(0, 0, 1, -Math.max(-DEPTH_LIMIT + 0.08, Math.min(DEPTH_LIMIT - 0.08, hit.point.z)));
+      dragPlane.setComponents(0, 0, 1, -Math.max(-DEPTH_LIMIT + 0.08, Math.min(activeFrontLimit() - 0.08, hit.point.z)));
       dragTarget.copy(hit.point);
       hit.item.rigid?.body.wakeUp();
     }
@@ -971,6 +1001,7 @@ export function createOopsStage(
   let elapsed = 0;
   let disposed = false;
   let contextAvailable = true;
+  let awaitingFrame = true;
 
   function letterIsRevealed(index: number) {
     return zone !== 'hero' || quickIntro || elapsed >= heroIntroStart + index * 0.094;
@@ -1160,9 +1191,12 @@ export function createOopsStage(
     } else if (zone === 'hero' && scrollY > heroHeight * 0.14 && !grabbedBody) {
       zone = 'falling';
       releasePointer();
+      // The trapdoors can swing away without waking the bodies resting on them.
+      for (const { rigid } of [...letters, ...droppedPieces]) rigid?.body.wakeUp();
       callbacks.onAccident();
     } else if (zone !== 'pile' && nearPile) {
       zone = 'pile';
+      rebuildBoundaries();
       callbacks.onAccident();
       releasePointer();
       removePieces();
@@ -1258,7 +1292,7 @@ export function createOopsStage(
     const diveSpeed = Number(dive?.getPropertyValue('--dive-speed')) || 0;
     flash *= Math.exp(-dt * 5);
     camera.position.x = Math.sin(elapsed * 80) * flash * 0.13;
-    camera.position.y = 0.55 + diveOffset + Math.cos(elapsed * 97) * flash * 0.095;
+    camera.position.y = Math.tan(cameraPitch) * cameraDistance + diveOffset + Math.cos(elapsed * 97) * flash * 0.095;
     if (dive) reelScreens?.hide();
     else reelScreens?.update(camera, dt, scrollVelocity, pointerInWindow ? pointerMoveX : -1, pointerMoveY);
     const targetEnergy = Math.min(1, Math.abs(scrollVelocity) / 3200 + (overDuality ? dualityProgress * 0.17 : 0));
@@ -1282,6 +1316,10 @@ export function createOopsStage(
       renderer.render(postLayer, postCamera);
     } else {
       renderer.render(scene, camera);
+    }
+    if (awaitingFrame && !renderer.getContext().isContextLost()) {
+      awaitingFrame = false;
+      callbacks.onReady();
     }
   }
 
@@ -1321,7 +1359,9 @@ export function createOopsStage(
   }
 
   function startHeroIntro(hold: number, quick = false) {
+    const returningToHero = zone !== 'hero';
     zone = 'hero';
+    if (returningToHero) rebuildBoundaries();
     releasePointer();
     removePieces();
     heroIntroStart = elapsed;
@@ -1356,10 +1396,10 @@ export function createOopsStage(
   const onContextRestored = () => {
     if (disposed || contextAvailable) return;
     contextAvailable = true;
+    awaitingFrame = true;
     lastTime = 0;
     resize();
     rafId = requestAnimationFrame(tick);
-    callbacks.onReady();
   };
 
   window.addEventListener('resize', resize);
@@ -1375,7 +1415,6 @@ export function createOopsStage(
 
   resize();
   rafId = requestAnimationFrame(tick);
-  callbacks.onReady();
 
   return {
     addAccidentPiece() {
@@ -1444,7 +1483,6 @@ export function createOopsStage(
           if (
             obj.geometry !== floorGeometry
             && obj.geometry !== lipGeometry
-            && obj.geometry !== skirtGeometry
             && obj.geometry !== seamGeometry
             && !sharedGeometries.includes(obj.geometry)
           ) obj.geometry.dispose();
@@ -1453,20 +1491,17 @@ export function createOopsStage(
             && obj.material !== pileFloorMaterial
             && obj.material !== floorShadowMaterial
             && obj.material !== lipMaterial
-            && obj.material !== skirtMaterial
             && obj.material !== seamMaterial
           ) obj.material.dispose();
         }
       });
       floorGeometry.dispose();
       lipGeometry.dispose();
-      skirtGeometry.dispose();
       seamGeometry.dispose();
       floorMaterial.dispose();
       pileFloorMaterial.dispose();
       floorShadowMaterial.dispose();
       lipMaterial.dispose();
-      skirtMaterial.dispose();
       seamMaterial.dispose();
       for (const geo of sharedGeometries) geo.dispose();
       keyLight.shadow.dispose();

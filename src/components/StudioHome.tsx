@@ -295,6 +295,7 @@ export function ParticleWord({ reducedMotion }: { reducedMotion: boolean }) {
 
 export function OopsWebGLCanvas({
   active,
+  playIntroOnMount,
   gravity,
   dualityProgress,
   stageRef,
@@ -302,6 +303,7 @@ export function OopsWebGLCanvas({
   onReadyChange,
 }: {
   active: boolean;
+  playIntroOnMount: boolean;
   gravity: boolean;
   dualityProgress: React.RefObject<number>;
   stageRef: React.MutableRefObject<OopsStageController | null>;
@@ -309,6 +311,8 @@ export function OopsWebGLCanvas({
   onReadyChange: (ready: boolean, unavailable: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const playIntroRef = useRef(playIntroOnMount);
+  playIntroRef.current = playIntroOnMount;
   const gravityRef = useRef(gravity);
   gravityRef.current = gravity;
   const callbacksRef = useRef({ onAccident, onReadyChange });
@@ -324,6 +328,7 @@ export function OopsWebGLCanvas({
 
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const playIntro = playIntroRef.current;
     let mounted = true;
 
     void import('./oopsStage')
@@ -347,6 +352,7 @@ export function OopsWebGLCanvas({
         stageRef.current = controller;
         controller.setGravity(gravityRef.current);
         controller.setDualityProgress(dualityProgress.current);
+        if (playIntro) controller.playHeroIntro(true);
       })
       .catch(() => {
         if (!mounted) return;

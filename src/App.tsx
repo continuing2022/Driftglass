@@ -121,6 +121,7 @@ const StudioApp: React.FC = () => {
   const scrollTo = useStudioScroll(mode, reduceMotion, entryLocked || adminOpen);
 
   // Oops 3D Stage & Scroll Duality state
+  const stageActive = page === 'home' && mode === 'play' && !reduceMotion;
   const stageRef = useRef<OopsStageController | null>(null);
   const [stageReady, setStageReady] = useState(false);
   const [stageUnavailable, setStageUnavailable] = useState(false);
@@ -157,13 +158,13 @@ const StudioApp: React.FC = () => {
 
   const applyMode = useCallback((next: StudioMode) => {
     writeStudioLocation(page, next);
-    introPending.current = page === 'home' && next === 'play';
+    introPending.current = false;
+    if (page === 'home' && next === 'play') setGravity(true);
     setDualityProgress(0);
     scrollTo(0, true);
     needsMainFocus.current = true;
     pendingAnnouncement.current = true;
     setMode(next);
-    setModeWipe(null);
   }, [page, scrollTo, setDualityProgress]);
 
   const changeMode = useCallback((next: StudioMode) => {
@@ -178,7 +179,7 @@ const StudioApp: React.FC = () => {
   }, [entryLocked]);
 
   useEffect(() => {
-    if (!modeWipe) return;
+    if (!modeWipe || modeWipe === mode) return;
     if (reduceMotion) {
       applyMode(modeWipe);
       return;
@@ -190,7 +191,18 @@ const StudioApp: React.FC = () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [applyMode, modeWipe, reduceMotion]);
+  }, [applyMode, mode, modeWipe, reduceMotion]);
+
+  useEffect(() => {
+    if (!modeWipe || modeWipe !== mode) return;
+    if (!stageActive || stageReady || stageUnavailable) {
+      setModeWipe(null);
+      return;
+    }
+    // Like the entry loader, release to the static hero if the scene stalls.
+    const timer = window.setTimeout(() => setModeWipe(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [mode, modeWipe, stageActive, stageReady, stageUnavailable]);
 
   useLayoutEffect(() => {
     if (entryLocked || !needsMainFocus.current) return;
@@ -615,7 +627,8 @@ const StudioApp: React.FC = () => {
 
       <div className="studio-content" inert={entryLocked || undefined}>
         <OopsWebGLCanvas
-          active={page === 'home' && mode === 'play' && !reduceMotion}
+          active={stageActive}
+          playIntroOnMount={modeWipe === 'play'}
           gravity={gravity}
           dualityProgress={dualityProgress}
           stageRef={stageRef}
