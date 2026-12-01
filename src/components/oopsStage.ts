@@ -13,11 +13,13 @@ import {
   Euler,
   ExtrudeGeometry,
   Group,
+  HalfFloatType,
   IcosahedronGeometry,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  MeshStandardMaterial,
   PCFSoftShadowMap,
   ShadowMaterial,
   OrthographicCamera,
@@ -90,7 +92,6 @@ interface DebrisItem {
   normX: number;
   normY: number;
   depth: number;
-  speedY: number;
   rotSpeed: Vector3;
   baseScale: number;
   push: Vector2;
@@ -180,7 +181,10 @@ export function createOopsStage(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
 
-  const sceneTarget = new WebGLRenderTarget(1, 1);
+  const sceneTarget = new WebGLRenderTarget(1, 1, {
+    type: gl.getExtension('EXT_color_buffer_float') ? HalfFloatType : undefined,
+    samples: Math.min(2, renderer.capabilities.maxSamples),
+  });
   const postLayer = new Scene();
   const postCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const postMaterial = new ShaderMaterial({
@@ -314,9 +318,7 @@ export function createOopsStage(
   const floorGeometry = new BoxGeometry(1, FLOOR_THICKNESS, FLOOR_DEPTH);
   const lipGeometry = new BoxGeometry(1, 0.016, 0.02);
   const seamGeometry = new BoxGeometry(0.012, 0.012, FLOOR_DEPTH);
-  // Unlit and excluded from tone mapping, so the floor stays a quiet step
-  // below the paper instead of being blown out or crushed by the hero lights.
-  const floorMaterial = new MeshBasicMaterial({ color: '#e0dbd2', toneMapped: false });
+  const floorMaterial = new MeshStandardMaterial({ color: '#d9d5cd', roughness: 0.9 });
   const pileFloorMaterial = new MeshBasicMaterial({ color: '#f04a28', toneMapped: false });
   const floorShadowMaterial = new ShadowMaterial({ opacity: 0.22, color: '#1a1612' });
   const lipMaterial = new MeshBasicMaterial({ color: '#f6f3ee', toneMapped: false });
@@ -324,18 +326,19 @@ export function createOopsStage(
   const floorBackZ = -0.42;
   const heroFrontInset = 0.9;
 
-  function createFloorSlab(material: MeshBasicMaterial, dressed: boolean) {
+  function createFloorSlab(material: MeshBasicMaterial | MeshStandardMaterial, dressed: boolean) {
     const slab = new Mesh(floorGeometry, material);
     slab.castShadow = false;
-    const shadow = new Mesh(floorGeometry, floorShadowMaterial);
-    shadow.position.y = 0.01;
-    shadow.receiveShadow = true;
-    shadow.castShadow = false;
-    slab.add(shadow);
     if (dressed) {
+      slab.receiveShadow = true;
       const lip = new Mesh(lipGeometry, lipMaterial);
       lip.position.set(0, FLOOR_THICKNESS / 2 + 0.008, -FLOOR_DEPTH / 2 + 0.012);
       slab.add(lip);
+    } else {
+      const shadow = new Mesh(floorGeometry, floorShadowMaterial);
+      shadow.position.y = 0.01;
+      shadow.receiveShadow = true;
+      slab.add(shadow);
     }
     playgroundGroup.add(slab);
     return slab;
@@ -449,9 +452,8 @@ export function createOopsStage(
       clearcoatRoughness: 0.16,
     });
     const mesh = new Mesh(geo, mat);
-    const side = i % 2 === 0 ? -1 : 1;
-    const normX = side * (0.22 + ((i * 37) % 28) / 100);
-    const normY = ((i * 0.19) % 1.4) - 0.7;
+    const normX = Math.random() * 2 - 1;
+    const normY = Math.random();
     const baseScale = 0.65 + (i % 4) * 0.16;
     mesh.scale.setScalar(baseScale);
     mesh.rotation.set(i * 0.7, i * 1.1, i * 0.5);
@@ -461,7 +463,6 @@ export function createOopsStage(
       normX,
       normY,
       depth: -1.5 - (i % 3) * 0.8,
-      speedY: 0.55 + (i % 5) * 0.18,
       rotSpeed: new Vector3((i % 2 ? 1 : -1) * 0.7, 0.55, (i % 3 ? -1 : 1) * 0.6),
       baseScale,
       push: new Vector2(),
@@ -675,14 +676,14 @@ export function createOopsStage(
     worldPerPx = (2 * halfH) / viewportH;
     const oldFloorTop = heroFloorTop;
     heroFloorTop = -0.32 * halfH;
-    const pitch = 11 * Math.PI / 180;
+    const pitch = cameraPitch;
     const band = 0.32 * halfH;
     const forward = Math.max(1.15, (band - FLOOR_THICKNESS * Math.cos(pitch)) / Math.sin(pitch));
     floorDepth = forward - floorBackZ;
     floorCenterZ = (forward + floorBackZ) / 2;
     heroFrontLimit = forward + 0.025;
     const zScale = floorDepth / FLOOR_DEPTH;
-    slabWidth = halfW + 0.4;
+    slabWidth = halfW * 1.5 + 0.4;
     for (const { slab } of trapdoors) slab.scale.set(slabWidth, 1, zScale);
     pileFloor.scale.set(slabWidth * 2, 1, zScale);
     floorSeam.scale.z = zScale;
@@ -1185,6 +1186,8 @@ export function createOopsStage(
     const hero = document.querySelector<HTMLElement>('[data-hero]');
     const heroHeight = hero?.offsetHeight || viewportH;
     const pileRect = document.querySelector('[data-anchor="pile"]')?.getBoundingClientRect();
+    // Scrolling down lowers the viewpoint, so document-anchored meshes move up.
+    const heroOffsetY = scrollY * worldPerPx;
     const nearPile = Boolean(pileRect && pileRect.top < viewportH * 0.95 && scrollY > heroHeight * 1.4);
     if (zone !== 'hero' && scrollY < heroHeight * 0.06) {
       startHeroIntro(0.95);
@@ -1212,7 +1215,7 @@ export function createOopsStage(
         letter.rigid?.body.setAngvel({ x: 0.35, y: (index % 2 ? 1 : -1) * 0.6, z: 0.24 }, true);
       }
     } else if ((zone === 'pile' && !nearPile) || (zone === 'falling' && (
-      scrollY >= heroHeight * 1.65 || (physics && letters.every(({ mesh }) => mesh.position.y + playgroundGroup.position.y < -halfH - 1.5))
+      physics && letters.every(({ mesh }) => mesh.position.y + heroOffsetY < -halfH - 1.5)
     ))) {
       zone = 'parked';
       releasePointer();
@@ -1224,9 +1227,9 @@ export function createOopsStage(
       const pileBottomWorldY = -((pileRect.bottom / viewportH) - 0.5) * (2 * halfH);
       playgroundGroup.position.y = pileBottomWorldY - pileTop;
     } else {
-      playgroundGroup.position.y = -scrollY * worldPerPx;
+      playgroundGroup.position.y = heroOffsetY;
     }
-    playgroundGroup.visible = zone !== 'parked' && (inPile || scrollY < heroHeight * 1.65);
+    playgroundGroup.visible = zone !== 'parked';
 
     initializePhysics();
     if (particleBurst && elapsed >= nextBurst) {
@@ -1242,24 +1245,22 @@ export function createOopsStage(
     const services = document.querySelector('.services')?.getBoundingClientRect();
     const statement = document.querySelector('.statement')?.getBoundingClientRect();
     const blobRect = document.querySelector('[data-anchor="blob"]')?.getBoundingClientRect();
-    const overDuality = Boolean(blobRect && blobRect.bottom > -80 && blobRect.top < viewportH + 80);
+    const overDuality = Boolean(blobRect && blobRect.height > 0 && blobRect.bottom > 0 && blobRect.top < viewportH);
     // The Duality blob is the only 3D object meant to occupy this section; hero
     // letters would read as stray glyphs around it while it is in view.
     updatePlayground(dt, lastFrameSeconds, inPile, overDuality);
     const bands = [
-      manifesto && { start: manifesto.top, end: manifesto.bottom },
+      manifesto && { start: manifesto.top + heroHeight * 0.45, end: manifesto.bottom },
       services && statement && { start: services.top, end: statement.bottom },
     ];
-    const band = bands.find((span) => span && span.start < viewportH * 0.83 && span.end > viewportH * 0.15);
+    const band = bands.find((span) => span && span.start < viewportH * 1.1 && span.end > -viewportH * 0.1);
     debrisGroup.visible = Boolean(band && !inPile && !overDuality);
     if (debrisGroup.visible && band) {
-      const progress = (viewportH * 0.83 - band.start) / (band.end - band.start + viewportH * 0.68);
-      const fade = smoothstep(0, 0.22, progress) * (1 - smoothstep(0.78, 1, progress));
+      const fade = smoothstep(heroHeight * 0.25, heroHeight * 0.85, scrollY);
       for (const item of debrisItems) {
-        const travel = item.normY + progress * item.speedY * 3;
-        const wrappedY = ((travel % 2.4 + 2.4) % 2.4) - 1.2;
-        const x = item.normX * halfW * 1.74 + Math.sin(elapsed * 0.7 + item.normX * 5) * 0.24;
-        const y = wrappedY * halfH * 1.12;
+        const screenY = band.start + item.normY * (band.end - band.start);
+        const x = item.normX * halfW + Math.sin(elapsed * 0.7 + item.normX * 5) * 0.24;
+        const y = (viewportH / 2 - screenY) * worldPerPx + Math.sin(elapsed * 0.4 + item.normX * 5) * 0.2;
         const dx = x - smoothPointer.x * halfW;
         const dy = y - smoothPointer.y * halfH;
         const nearby = pointerInWindow ? Math.max(0, 1.3 - Math.hypot(dx, dy)) * 0.78 : 0;
@@ -1292,7 +1293,11 @@ export function createOopsStage(
     const diveSpeed = Number(dive?.getPropertyValue('--dive-speed')) || 0;
     flash *= Math.exp(-dt * 5);
     camera.position.x = Math.sin(elapsed * 80) * flash * 0.13;
-    camera.position.y = Math.tan(cameraPitch) * cameraDistance + diveOffset + Math.cos(elapsed * 97) * flash * 0.095;
+    const heroTilt = 1 - smoothstep(0, heroHeight * 0.9, scrollY);
+    const pileTilt = pileRect ? 1 - smoothstep(0, viewportH, pileRect.bottom - viewportH) : 0;
+    const pitch = cameraPitch * heroTilt + (9 * Math.PI / 180) * pileTilt;
+    camera.rotation.x = -pitch;
+    camera.position.y = Math.tan(pitch) * cameraDistance + diveOffset + Math.cos(elapsed * 97) * flash * 0.095;
     if (dive) reelScreens?.hide();
     else reelScreens?.update(camera, dt, scrollVelocity, pointerInWindow ? pointerMoveX : -1, pointerMoveY);
     const targetEnergy = Math.min(1, Math.abs(scrollVelocity) / 3200 + (overDuality ? dualityProgress * 0.17 : 0));
@@ -1305,18 +1310,15 @@ export function createOopsStage(
       renderer.setSize(viewportW, viewportH, false);
       resizePostLayer();
     }
-    if (effectEnergy > 0.04 || flash > 0.02 || diveSpeed > 0) {
-      postMaterial.uniforms.diveSpeed.value = diveSpeed;
-      postMaterial.uniforms.energy.value = effectEnergy;
-      postMaterial.uniforms.flash.value = flash;
-      postMaterial.uniforms.elapsed.value = elapsed;
-      renderer.setRenderTarget(sceneTarget);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.render(postLayer, postCamera);
-    } else {
-      renderer.render(scene, camera);
-    }
+    // Keep the same tone mapping and shadow composition as scroll effects settle.
+    postMaterial.uniforms.diveSpeed.value = diveSpeed;
+    postMaterial.uniforms.energy.value = effectEnergy;
+    postMaterial.uniforms.flash.value = flash;
+    postMaterial.uniforms.elapsed.value = elapsed;
+    renderer.setRenderTarget(sceneTarget);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(postLayer, postCamera);
     if (awaitingFrame && !renderer.getContext().isContextLost()) {
       awaitingFrame = false;
       callbacks.onReady();
